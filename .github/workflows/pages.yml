@@ -1,0 +1,64 @@
+name: Update species and publish
+
+on:
+  push:
+    branches: [main]
+    paths: [index.html]
+  schedule:
+    # 08:17 JST
+    - cron: "17 23 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.site.outputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Check for newly documented species
+        if: github.event_name != 'push'
+        run: python3 scripts/update_species.py
+      - name: Prepare site
+        id: site
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if ! git diff --quiet -- index.html; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Pokémon Sleep species list' -- index.html
+            git push origin HEAD:main
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir pages
+          cp index.html pages/
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        if: steps.site.outputs.publish == 'true'
+        with:
+          path: pages
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
