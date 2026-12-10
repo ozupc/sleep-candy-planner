@@ -112,6 +112,10 @@
   #sleep-planner .sp-settings :read-only:not(select) { opacity: .9; }
   #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
   #sleep-planner .sp-settings label { display: block; }
+  #sleep-planner .sp-species-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-top: 4px; }
+  #sleep-planner .sp-species-controls input { margin-top: 0; }
+  #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
   #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
   #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
@@ -145,7 +149,14 @@
     <div class="sp-layout">
       <form class="sp-settings" id="conditions" aria-labelledby="sp-conditions">
         <div class="sp-section-title"><span class="sp-settings-icon" aria-hidden="true">≡</span><h2 id="sp-conditions">育成条件</h2></div>
-        <label>ポケモンの種族 <input id="species" type="search" list="species-list" placeholder="種族名で検索（任意）" autocomplete="off"></label>
+        <div class="sp-species">
+          <label for="species">ポケモンの種族</label>
+          <div class="sp-species-controls">
+            <input id="species" type="search" list="species-list" placeholder="種族名で検索（任意）" autocomplete="off">
+            <button id="get-species" type="button">一覧を取得</button>
+          </div>
+          <p class="sp-note" id="species-status" role="status" hidden></p>
+        </div>
         <datalist id="species-list"></datalist>
         <div class="sp-pair">
           <label>必要EXPタイプ <select id="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
@@ -404,16 +415,20 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   let input;
   let axes;
 
-  for (const species of Object.keys(data.species).sort((a, b) => a.localeCompare(b, "ja"))) {
-    const option = document.createElement("option");
-    option.value = species;
-    byId("species-list").append(option);
-  }
-
   function normalizeName(name) {
     return name.normalize("NFKC").trim().replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
   }
-  const bySpecies = new Map(Object.entries(data.species).map(([name, type]) => [normalizeName(name), type]));
+  let bySpecies;
+  function setSpeciesList(species) {
+    const options = Object.keys(species).sort((a, b) => a.localeCompare(b, "ja")).map((name) => {
+      const option = document.createElement("option");
+      option.value = name;
+      return option;
+    });
+    bySpecies = new Map(Object.entries(species).map(([name, type]) => [normalizeName(name), type]));
+    byId("species-list").replaceChildren(...options);
+  }
+  setSpeciesList(data.species);
   byId("species").addEventListener("input", () => {
     const speciesType = bySpecies.get(normalizeName(byId("species").value));
     if (speciesType !== undefined) byId("type").value = speciesType;
@@ -421,6 +436,35 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   byId("type").addEventListener("change", () => {
     const speciesType = bySpecies.get(normalizeName(byId("species").value));
     if (speciesType !== undefined && speciesType !== Number(byId("type").value)) byId("species").value = "";
+  });
+
+  const getSpecies = byId("get-species");
+  getSpecies.addEventListener("click", async () => {
+    getSpecies.disabled = true;
+    byId("species-status").hidden = false;
+    write("species-status", "種族一覧を取得中…");
+    try {
+      const endpoint = location.protocol === "file:"
+        ? "https://ozupc.github.io/sleep-candy-planner/species.json" : "./species.json";
+      const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error("Species list unavailable");
+      const species = await response.json();
+      if (!species || Array.isArray(species) || typeof species !== "object") throw new Error("Invalid species list");
+      const entries = Object.entries(species);
+      if (entries.length < Object.keys(data.species).length ||
+          entries.some(([name, type]) => !name || name.length > 48 || !Number.isInteger(type) || type < 0 || type > 3) ||
+          Object.keys(data.species).some((name) => !Object.hasOwn(species, name))) {
+        throw new Error("Invalid species list");
+      }
+      const added = entries.length - Object.keys(data.species).length;
+      data.species = species;
+      setSpeciesList(species);
+      write("species-status", added ? format(added) + "件追加しました。" : "公開済みの最新一覧です。");
+    } catch {
+      write("species-status", "取得できませんでした。現在の一覧を使えます。");
+    } finally {
+      getSpecies.disabled = false;
+    }
   });
 
   function setPreset() {

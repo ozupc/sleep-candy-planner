@@ -117,8 +117,13 @@ def refresh(page, fetch, pause):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("file", nargs="?", type=Path, default=Path("index.html"))
+    parser.add_argument("--export", type=Path, help="Export the embedded species list as JSON")
     args = parser.parse_args()
     original = args.file.read_text(encoding="utf-8")
+    if args.export:
+        data = json.loads(JSON_BLOCK.search(original)[2])
+        args.export.write_text(json.dumps(data["species"], ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        return
     try:
         updated, added, pending = refresh(original, wiki_page, lambda: time.sleep(2))
     except (ValueError, URLError, TimeoutError) as error:
