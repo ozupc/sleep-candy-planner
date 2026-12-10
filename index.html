@@ -52,7 +52,6 @@
   #sleep-planner .sp-levels span[aria-hidden] { margin: 0 .15em; color: var(--sp-gold); }
   #sleep-planner .sp-sample { padding: 3px 8px; border: 1px solid #83a893; border-radius: 50px; white-space: nowrap; color: #f3f6e6; font-size: 11px; }
   #sleep-planner .sp-orbits { pointer-events: none; position: absolute; top: -68px; right: -50px; width: 255px; height: 185px; border-radius: 50%; border: 1px solid #d3efba33; transform: rotate(-24deg); box-shadow: 0 0 0 16px #b8dca317, 0 0 0 36px #b8dca310; }
-  #sleep-planner .sp-orbits::after { content: "✦"; position: absolute; color: var(--sp-gold); font-size: 19px; left: 26px; bottom: 24px; }
   #sleep-planner .sp-metrics { display: grid; grid-template-columns: 1.18fr .82fr; gap: 12px; margin-top: 18px; }
   #sleep-planner .sp-metrics > div + div { border-left: 1px solid #cae0ce56; padding-left: 13px; }
   #sleep-planner .sp-metrics p { display: flex; align-items: center; gap: 6px; color: #e1f0e2; font-size: clamp(10px, 1.65cqw, 13px); font-weight: 600; }
@@ -114,6 +113,8 @@
   #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
   #sleep-planner .sp-settings label { display: block; }
   #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
+  #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
   #sleep-planner .sp-error { color: light-dark(#a2282a, #ffaeac); }
   #sleep-planner .sp-result .sp-breakdown, #sleep-planner .sp-result .sp-delta { margin-top: 8px; }
   #sleep-planner #total-shards { font-size: clamp(25px, 4.55cqw, 44px); }
@@ -127,6 +128,7 @@
     border-top: 2px solid currentColor;
   }
   #sleep-planner .sp-chart-legend span:last-child::before { border-top-style: dashed; }
+  #sleep-planner [hidden] { display: none !important; }
   @container (max-width: 590px) {
     #sleep-planner .sp-layout { gap: 12px; }
     #sleep-planner #total-shards { font-size: clamp(25px, 7.6cqw, 43px); }
@@ -155,13 +157,14 @@
         </div>
         <label>次のレベルまであと（EXP） <input id="remaining" type="number" inputmode="numeric" min="1" aria-describedby="remaining-note"><span class="sp-note" id="remaining-note">空欄ならレベルが上がった直後</span></label>
         <hr>
-        <label>ブースト設定 <select id="boost"><option value="off">OFF</option><option value="holiday">アメブースト（ホリデー2026）</option><option value="mini">ミニアメブースト</option><option value="custom" selected>カスタム</option></select></label>
-        <div id="boost-fields" class="sp-boost-fields">
+        <label>ブースト設定 <select id="boost"><option value="off">なし</option><option value="holiday">アメブースト</option><option value="mini">ミニアメブースト</option><option value="custom" selected>カスタム</option></select></label>
+        <div id="boost-fields" class="sp-boost-fields sp-pair">
           <label>EXP倍率 <input id="xp-multiplier" type="number" inputmode="numeric" min="1" max="100" value="2" required></label>
           <label>かけら倍率 <input id="shard-multiplier" type="number" inputmode="numeric" min="1" max="100" value="6" required></label>
-          <label>使える上限（個） <input id="boost-limit" type="number" inputmode="numeric" min="0" max="99999" value="50" required></label>
+          <label>1日の上限（個） <input id="boost-limit" type="number" inputmode="numeric" min="0" max="99999" value="50" placeholder="無制限"></label>
+          <label>残り日数（今日を含む） <input id="boost-days" type="number" inputmode="numeric" min="0" max="365" value="7" required></label>
+          <p id="boost-total" class="sp-note sp-boost-total" aria-live="polite"></p>
         </div>
-        <p id="preset-note" class="sp-note" hidden></p>
         <hr>
         <div class="sp-pair">
           <label>アメ在庫（個） <input id="candy-budget" type="number" inputmode="numeric" min="0" max="9999" placeholder="指定なし"></label>
@@ -390,10 +393,10 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   const buttons = [...document.querySelectorAll("[data-choice]")];
   const labels = { shards: "かけら最少", balance: "均衡点の候補", candy: "アメ最少", reachable: "手持ちでの到達" };
   const presets = {
-    off: [1, 1, 0, ""],
-    holiday: [2, 5, 500, "1日500個まで。残り枠に合わせて変更できます。"],
-    mini: [2, 4, 50, "1日50個まで。残り枠に合わせて変更できます。"],
-    custom: [2, 6, 50, ""],
+    off: [1, 1, 0],
+    holiday: [2, 5, 500],
+    mini: [2, 4, 50],
+    custom: [2, 6, 50],
   };
   const modifierFields = ["xp-multiplier", "shard-multiplier", "boost-limit"];
   let activePreset = "custom";
@@ -429,9 +432,8 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const values = presets[next];
     modifierFields.forEach((id, index) => { byId(id).value = values[index]; });
     byId("boost-fields").hidden = next === "off";
+    byId("boost-days").disabled = next === "off";
     byId("xp-multiplier").readOnly = byId("shard-multiplier").readOnly = next !== "custom";
-    byId("preset-note").hidden = !values[3];
-    write("preset-note", values[3]);
   }
   byId("boost").addEventListener("input", setPreset);
 
@@ -542,6 +544,14 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       remaining.placeholder = "";
     }
     const badField = [...form.querySelectorAll("input")].find((field) => !field.validity.valid);
+    const dailyLimit = optional("boost-limit", Infinity);
+    const days = integer("boost-days");
+    const boostLimit = activePreset === "off" || days === 0 ? 0 : dailyLimit * days;
+    const validLimit = byId("boost-limit").validity.valid && byId("boost-days").validity.valid;
+    byId("boost-total").hidden = !validLimit;
+    if (validLimit) {
+      write("boost-total", "ブースト上限の合計　" + (boostLimit === Infinity ? "無制限" : format(boostLimit) + " 個"));
+    }
     let error = "";
     if (badField === remaining) {
       error = "次のレベルまでのEXPは1〜" + format(maxRemaining) + "の整数で入力してください。";
@@ -559,7 +569,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     input = {
       type, start, goal, nature: Number(byId("nature").value),
       remaining: remaining.disabled ? null : optional("remaining", null),
-      boostLimit: integer("boost-limit"), xpMultiplier: integer("xp-multiplier"), shardMultiplier: integer("shard-multiplier"),
+      boostLimit, xpMultiplier: integer("xp-multiplier"), shardMultiplier: integer("shard-multiplier"),
       candyBudget: optional("candy-budget", Infinity), shardBudget: optional("shard-budget", Infinity),
     };
     result = planner.simulate(input);
