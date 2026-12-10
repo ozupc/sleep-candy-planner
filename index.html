@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ポケモンスリープの育成に必要なアメとゆめのかけらを、アメブーストの配分ごとに比較します。">
+  <title>ポケスリ育成プランナー</title>
+  <style>
+#sleep-planner {
+    color-scheme: light dark;
+    --sp-page: light-dark(#f6f4ed, #202821);
+    --sp-panel: light-dark(#fffefa, #29342d);
+    --sp-ink: light-dark(#202d24, #edf4e9);
+    --sp-muted: light-dark(#57665c, #b9c8bd);
+    --sp-line: light-dark(#dadfd4, #425447);
+    --sp-highlight: light-dark(#edf4e7, #384c3d);
+    --sp-green: light-dark(#345947, #abceaa);
+    --sp-gold: #f5d184;
+    color: var(--sp-ink);
+    background: var(--sp-page);
+    border-radius: 18px;
+    overflow: hidden;
+    font: 400 14px/1.55 "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+  }
+  #sleep-planner *, #sleep-planner *::before, #sleep-planner *::after { box-sizing: border-box; }
+  #sleep-planner [hidden] { display: none; }
+  #sleep-planner h2, #sleep-planner p { margin: 0; color: inherit; }
+  #sleep-planner h2 { font-size: 17px; font-weight: 750; letter-spacing: .02em; line-height: 1.4; }
+  #sleep-planner .sp-header { padding: 13px clamp(12px, 4%, 40px); border-bottom: 1px solid var(--sp-line); background: var(--sp-panel); }
+  #sleep-planner .sp-brand { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 750; }
+  #sleep-planner .sp-brand-icon { display: grid; place-items: center; width: 29px; height: 29px; flex: none; background: #234737; color: var(--sp-gold); border-radius: 9px; font: 23px/1 system-ui, sans-serif; }
+  #sleep-planner .sp-page { container-type: inline-size; padding: 17px clamp(12px, 4%, 40px) 22px; }
+  #sleep-planner .sp-layout { display: grid; grid-template-columns: minmax(230px, 0.72fr) minmax(0, 1.28fr); gap: 15px; align-items: start; }
+  #sleep-planner .sp-right { display: grid; gap: 15px; min-width: 0; }
+  #sleep-planner .sp-settings, #sleep-planner .sp-compare { background: var(--sp-panel); border: 1px solid var(--sp-line); border-radius: 16px; padding: 17px; }
+  #sleep-planner .sp-settings { display: grid; gap: 13px; }
+  #sleep-planner .sp-section-title { display: flex; gap: 9px; align-items: center; }
+  #sleep-planner .sp-settings-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: var(--sp-highlight); color: var(--sp-green); }
+  #sleep-planner fieldset { border: none; padding: 0; margin: 0; min-inline-size: 0; }
+  #sleep-planner .sp-settings label, #sleep-planner legend { font-size: 12px; font-weight: 700; padding: 0; color: var(--sp-ink); }
+  #sleep-planner input[type="text"] { display: block; width: 100%; min-width: 0; min-height: 34px; margin-top: 5px; padding: 6px 9px; color: var(--sp-ink); background: var(--sp-page); border: 1px solid var(--sp-line); border-radius: 7px; font: 600 14px/1.3 inherit; font-family: inherit; font-size: 14px; }
+  #sleep-planner .sp-note { display: block; margin-top: 5px; color: var(--sp-muted); font-size: 11.5px; }
+  #sleep-planner .sp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  #sleep-planner .sp-detail { display: grid; gap: 8px; padding-top: 7px; }
+  #sleep-planner summary { font-size: 12px; font-weight: 700; color: var(--sp-green); padding: 5px 0; cursor: pointer; }
+  #sleep-planner hr { margin: 0; border: 0; border-top: 1px solid var(--sp-line); }
+  #sleep-planner .sp-result { position: relative; overflow: hidden; border-radius: 16px; padding: clamp(15px, 3cqw, 26px); background: linear-gradient(120deg, #183428, #244c3d); color: #fffdf1; }
+  #sleep-planner .sp-result-head, #sleep-planner .sp-metrics, #sleep-planner .sp-breakdown { position: relative; }
+  #sleep-planner .sp-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  #sleep-planner .sp-result-head h2 { font-size: 14px; }
+  #sleep-planner .sp-levels { margin-top: 6px; font: 700 clamp(19px, 3.6cqw, 30px)/1.15 system-ui, sans-serif; letter-spacing: -.045em; }
+  #sleep-planner .sp-levels span[aria-hidden] { margin: 0 .15em; color: var(--sp-gold); }
+  #sleep-planner .sp-sample { padding: 3px 8px; border: 1px solid #83a893; border-radius: 50px; white-space: nowrap; color: #f3f6e6; font-size: 11px; }
+  #sleep-planner .sp-orbits { pointer-events: none; position: absolute; top: -68px; right: -50px; width: 255px; height: 185px; border-radius: 50%; border: 1px solid #d3efba33; transform: rotate(-24deg); box-shadow: 0 0 0 16px #b8dca317, 0 0 0 36px #b8dca310; }
+  #sleep-planner .sp-orbits::after { content: "✦"; position: absolute; color: var(--sp-gold); font-size: 19px; left: 26px; bottom: 24px; }
+  #sleep-planner .sp-metrics { display: grid; grid-template-columns: 1.18fr .82fr; gap: 12px; margin-top: 18px; }
+  #sleep-planner .sp-metrics > div + div { border-left: 1px solid #cae0ce56; padding-left: 13px; }
+  #sleep-planner .sp-metrics p { display: flex; align-items: center; gap: 6px; color: #e1f0e2; font-size: clamp(10px, 1.65cqw, 13px); font-weight: 600; }
+  #sleep-planner .sp-metrics strong { display: block; white-space: nowrap; margin-top: 3px; color: var(--sp-gold); font: 780 clamp(27px, 5.1cqw, 49px)/1.08 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.055em; }
+  #sleep-planner .sp-metrics small { color: #e1f0e2; font: 600 12px/1 inherit; font-family: inherit; font-size: 12px; letter-spacing: 0; }
+  #sleep-planner .sp-shard { display: inline-block; flex: none; width: 11px; height: 13px; background: var(--sp-gold); clip-path: polygon(50% 0, 100% 43%, 50% 100%, 0 43%); }
+  #sleep-planner .sp-breakdown { margin-top: 15px; padding-top: 9px; border-top: 1px solid #cae0ce56; color: #e1f0e2; font-size: 12px; }
+  #sleep-planner ol { margin: 4px 0; padding-left: 23px; font-size: 12px; }
+  #sleep-planner li + li { margin-top: 4px; }
+  @container (max-width: 590px) {
+    #sleep-planner .sp-layout { grid-template-columns: minmax(0, 1fr); }
+    #sleep-planner .sp-metrics strong { font-size: clamp(28px, 8cqw, 44px); }
+    #sleep-planner .sp-metrics p { font-size: 11px; }
+  }
+  #sleep-planner select { display:block; width:100%; min-height:34px; margin-top:5px; padding:6px 9px; color:var(--sp-ink); background:var(--sp-page); border:1px solid var(--sp-line); border-radius:7px; font:inherit; font-size:14px; opacity:1; }
+  #sleep-planner .sp-boost-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  #sleep-planner .sp-breakdown { display:flex; justify-content:space-between; gap:8px; }
+  #sleep-planner .sp-steps { position:relative; display:flex; flex-wrap:wrap; gap:7px 16px; margin:8px 0 0; padding-left:19px; color:#e1f0e2; }
+  #sleep-planner .sp-steps li { flex:1 1 145px; margin:0; }
+  #sleep-planner .sp-steps li span { display:block; color:#fffdf1; font-weight:700; }
+  #sleep-planner .sp-steps small { font-size:11px; }
+  #sleep-planner .sp-compare { --line-candy:light-dark(#176d5d,#92e0c5); --line-shards:light-dark(#965511,#ffcd83); }
+  #sleep-planner .sp-compare-head, #sleep-planner .sp-chart-legend, #sleep-planner .sp-range-ends { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  #sleep-planner .sp-compare-head { flex-wrap:wrap; }
+  #sleep-planner .sp-delta { position:relative; margin-top:3px; color:#e1f0e2; font-size:11px; }
+  #sleep-planner .sp-plan-picks { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  #sleep-planner .sp-plan-picks button { border:1px solid var(--sp-line); background:var(--sp-panel); color:var(--sp-green); border-radius:8px; padding:5px 8px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  #sleep-planner .sp-plan-picks button[aria-pressed="true"] { border-color:var(--sp-green); background:var(--sp-highlight); }
+  #sleep-planner .sp-chart-legend { margin-top:10px; font-size:11px; font-weight:700; }
+  #sleep-planner .sp-chart-legend span:first-child, #sleep-planner .sp-axis-candy { color:var(--line-candy); }
+  #sleep-planner .sp-chart-legend span:last-child, #sleep-planner .sp-axis-shards { color:var(--line-shards); }
+  #sleep-planner .sp-chart { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr); gap:6px; height:112px; margin:5px 0 8px; }
+  #sleep-planner .sp-chart svg { display:block; width:100%; height:100%; min-height:0; overflow:visible; }
+  #sleep-planner .sp-chart svg > * { fill:none; vector-effect:non-scaling-stroke; }
+  #sleep-planner .sp-axis { display:flex; flex-direction:column; justify-content:space-between; font-size:11px; font-variant-numeric:tabular-nums; }
+  #sleep-planner .sp-gridline, #sleep-planner .sp-guide { stroke:var(--sp-line); stroke-width:1; }
+  #sleep-planner .sp-guide { stroke:var(--sp-muted); stroke-dasharray:3 3; }
+  #sleep-planner .sp-series-candy { stroke:var(--line-candy); stroke-width:2; }
+  #sleep-planner .sp-series-shards { stroke:var(--line-shards); stroke-width:2; stroke-dasharray:4 2; }
+  #sleep-planner .sp-chart .sp-marker { stroke-width:7; stroke-linecap:round; stroke-dasharray:none; }
+  #sleep-planner .sp-range label { display:flex; justify-content:space-between; font-size:12px; }
+  #sleep-planner .sp-range input { display:block; width:100%; margin:2px 0 0; min-height:22px; accent-color:var(--sp-green); }
+  #sleep-planner .sp-range-ends { color:var(--sp-muted); font-size:11px; }
+  @media (pointer: coarse) {
+    #sleep-planner .sp-plan-picks button, #sleep-planner .sp-range input { min-height:44px; }
+  }
+  :root { color-scheme: light dark; background: light-dark(#f6f4ed, #202821); }
+  body { margin: 0; }
+  #sleep-planner { max-width: 1180px; margin: 0 auto; border-radius: 0; }
+  #sleep-planner .sp-brand { margin: 0; font-size: 16px; }
+  #sleep-planner .sp-header { padding-block: 15px; }
+  #sleep-planner .sp-settings input, #sleep-planner .sp-settings select {
+    display: block; width: 100%; min-width: 0; min-height: 40px; margin-top: 4px;
+    padding: 6px 8px; color: var(--sp-ink); background: var(--sp-page);
+    border: 1px solid var(--sp-line); border-radius: 7px; font: inherit;
+    font-size: 14px; font-weight: 550; opacity: 1;
+  }
+  #sleep-planner .sp-settings :read-only:not(select) { opacity: .9; }
+  #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
+  #sleep-planner .sp-settings label { display: block; }
+  #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
+  #sleep-planner .sp-error { color: light-dark(#a2282a, #ffaeac); }
+  #sleep-planner .sp-result .sp-breakdown, #sleep-planner .sp-result .sp-delta { margin-top: 8px; }
+  #sleep-planner #total-shards { font-size: clamp(25px, 4.55cqw, 44px); }
+  #sleep-planner .sp-sources { margin-top: 15px; color: var(--sp-muted); font-size: 12px; }
+  #sleep-planner .sp-sources summary { display: list-item; width: fit-content; }
+  #sleep-planner .sp-sources a { color: var(--sp-green); }
+  #sleep-planner .sp-sources p { margin-block: 5px; }
+  #sleep-planner :focus-visible { outline: 2px solid var(--sp-chart-candy, var(--sp-green)); outline-offset: 2px; }
+  #sleep-planner .sp-chart-legend span::before {
+    content: ""; display: inline-block; width: 12px; margin-right: 4px; vertical-align: middle;
+    border-top: 2px solid currentColor;
+  }
+  #sleep-planner .sp-chart-legend span:last-child::before { border-top-style: dashed; }
+  @container (max-width: 590px) {
+    #sleep-planner .sp-layout { gap: 12px; }
+    #sleep-planner #total-shards { font-size: clamp(25px, 7.6cqw, 43px); }
+    #sleep-planner .sp-settings input, #sleep-planner .sp-settings select { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<main id="sleep-planner">
+  <header class="sp-header">
+    <h1 class="sp-brand"><span class="sp-brand-icon" aria-hidden="true">◒</span> ポケスリ育成プランナー</h1>
+  </header>
+  <div class="sp-page">
+    <div class="sp-layout">
+      <form class="sp-settings" id="conditions" aria-labelledby="sp-conditions">
+        <div class="sp-section-title"><span class="sp-settings-icon" aria-hidden="true">≡</span><h2 id="sp-conditions">育成条件</h2></div>
+        <label>ポケモンの種族 <input id="species" type="search" list="species-list" placeholder="種族名で検索（任意）" autocomplete="off"></label>
+        <datalist id="species-list"></datalist>
+        <div class="sp-pair">
+          <label>必要EXPタイプ <select id="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
+          <label>EXP補正（性格） <select id="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
+        </div>
+        <div class="sp-pair">
+          <label>現在のレベル <input id="start" type="number" inputmode="numeric" min="1" max="70" value="1" required></label>
+          <label>目標のレベル <input id="goal" type="number" inputmode="numeric" min="1" max="70" value="10" required></label>
+        </div>
+        <label>次のレベルまであと（EXP） <input id="remaining" type="number" inputmode="numeric" min="1" aria-describedby="remaining-note"><span class="sp-note" id="remaining-note">空欄ならレベルが上がった直後</span></label>
+        <hr>
+        <label>ブースト設定 <select id="boost"><option value="off">OFF</option><option value="holiday">アメブースト（ホリデー2026）</option><option value="mini">ミニアメブースト</option><option value="custom" selected>カスタム</option></select></label>
+        <div id="boost-fields" class="sp-boost-fields">
+          <label>EXP倍率 <input id="xp-multiplier" type="number" inputmode="numeric" min="1" max="100" value="2" required></label>
+          <label>かけら倍率 <input id="shard-multiplier" type="number" inputmode="numeric" min="1" max="100" value="6" required></label>
+          <label>使える上限（個） <input id="boost-limit" type="number" inputmode="numeric" min="0" max="99999" value="50" required></label>
+        </div>
+        <p id="preset-note" class="sp-note" hidden></p>
+        <hr>
+        <div class="sp-pair">
+          <label>アメ在庫（個） <input id="candy-budget" type="number" inputmode="numeric" min="0" max="9999" placeholder="指定なし"></label>
+          <label>使えるかけら <input id="shard-budget" type="number" inputmode="numeric" min="0" max="999999999" placeholder="指定なし"></label>
+        </div>
+        <p id="form-error" class="sp-error" role="alert" hidden></p>
+      </form>
+      <div class="sp-right" id="result-area">
+        <section class="sp-result" aria-labelledby="sp-result-title" aria-live="polite" aria-atomic="true">
+          <div class="sp-orbits" aria-hidden="true"></div>
+          <div class="sp-result-head">
+            <div><h2 id="sp-result-title">計算結果</h2><p class="sp-levels" id="level-summary"></p></div>
+            <span class="sp-sample" id="budget-state" hidden></span>
+          </div>
+          <div class="sp-metrics">
+            <div><p><span class="sp-shard" aria-hidden="true"></span> 必要なゆめのかけら合計</p><strong id="total-shards"></strong></div>
+            <div><p>消費アメ数合計</p><strong><span id="total-candy"></span><small> 個</small></strong></div>
+          </div>
+          <p class="sp-breakdown"><span id="plan-name"></span><span>獲得EXP <b id="gained"></b></span></p>
+          <p class="sp-delta" id="delta" hidden></p>
+          <p class="sp-delta" id="inventory" hidden></p>
+          <ol class="sp-steps" aria-label="強化の順番と消費内訳">
+            <li id="boost-step"><span id="boost-step-title"></span><small id="boost-step-cost"></small></li>
+            <li id="normal-step"><span id="normal-step-title"></span><small id="normal-step-cost"></small></li>
+          </ol>
+        </section>
+        <section class="sp-compare" aria-labelledby="sp-compare-title" id="comparison">
+          <h2 id="sp-compare-title">ブーストの配分を比較</h2>
+          <div class="sp-plan-picks" role="group" aria-label="配分の候補">
+            <button type="button" data-choice="shards" aria-pressed="false">かけら最少</button>
+            <button type="button" data-choice="balance" aria-pressed="false">均衡点</button>
+            <button type="button" data-choice="candy" aria-pressed="false">アメ最少</button>
+            <button type="button" data-choice="reachable" aria-pressed="false" hidden>手持ちでの到達</button>
+          </div>
+          <div class="sp-chart-legend" aria-hidden="true"><span>消費アメ（個）</span><span>ゆめのかけら</span></div>
+          <div class="sp-chart" role="img" id="chart">
+            <div class="sp-axis sp-axis-candy" id="axis-candy" aria-hidden="true"><span></span><span></span><span></span></div>
+            <svg viewBox="0 0 400 105" preserveAspectRatio="none" aria-hidden="true">
+              <path class="sp-gridline" d="M0 5H400 M0 52.5H400 M0 100H400"></path>
+              <path class="sp-guide" id="chart-guide"></path>
+              <polyline class="sp-series-candy" id="line-candy"></polyline>
+              <polyline class="sp-series-shards" id="line-shards"></polyline>
+              <line class="sp-marker sp-series-candy" id="dot-candy"></line>
+              <line class="sp-marker sp-series-shards" id="dot-shards"></line>
+            </svg>
+            <div class="sp-axis sp-axis-shards" id="axis-shards" aria-hidden="true"><span></span><span></span><span></span></div>
+          </div>
+          <div class="sp-range">
+            <label for="allocation"><span>ブーストするアメ</span><strong id="allocation-count"></strong></label>
+            <input type="range" id="allocation" min="0" max="0" value="0">
+            <div class="sp-range-ends" aria-hidden="true"><span>0 個</span><span id="allocation-max"></span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <details class="sp-sources">
+      <summary>計算条件と出典</summary>
+      <p>指定した個数をブーストで使ってから通常強化します。均衡点は、各資源の最少消費からの増加を、候補の消費範囲に対する割合で比較して選びます。</p>
+      <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
+    </details>
+    <noscript>計算にはJavaScriptを有効にしてください。</noscript>
+  </div>
+</main>
+<script id="game-data" type="application/json">
+{"growth":[[0,0,0,0],[54,81,97,119],[71,107,128,156],[108,162,194,238],[128,192,231,282],[164,246,295,361],[202,303,364,444],[244,366,439,537],[274,411,493,603],[315,472,567,693],[345,518,621,759],[376,564,677,827],[407,610,732,895],[419,629,755,922],[429,643,772,944],[440,660,792,968],[454,681,817,999],[469,704,844,1032],[483,724,870,1063],[497,746,894,1093],[515,772,927,1133],[537,806,967,1181],[558,837,1004,1228],[579,868,1042,1274],[600,900,1080,1320],[622,933,1120,1368],[643,965,1157,1415],[665,997,1197,1463],[686,1029,1235,1509],[708,1062,1275,1558],[729,1094,1312,1604],[748,1122,1346,1646],[766,1149,1379,1685],[785,1177,1413,1727],[803,1205,1445,1767],[821,1231,1478,1806],[839,1259,1510,1846],[857,1285,1543,1885],[875,1313,1575,1925],[893,1339,1607,1965],[910,1365,1638,2002],[928,1392,1671,2042],[945,1418,1701,2079],[963,1444,1733,2119],[980,1470,1764,2156],[997,1496,1795,2193],[1015,1522,1827,2233],[1032,1548,1857,2270],[1049,1574,1889,2308],[1066,1599,1918,2345],[1362,2042,2451,2996],[1562,2344,2813,3436],[1747,2620,3145,3843],[1946,2919,3501,4281],[2195,3293,3952,4829],[2279,3419,4102,5014],[2404,3606,4327,5289],[2533,3800,4559,5573],[2666,3999,4799,5865],[2806,4209,5051,6173],[2865,4298,5157,6303],[2922,4383,5260,6428],[2977,4466,5359,6549],[3029,4544,5452,6664],[3077,4616,5539,6769],[3095,4642,5571,6809],[3116,4674,5609,6855],[3144,4716,5659,6971],[3189,4784,5741,7015],[3255,4882,5859,7161]],"cost":[14,18,22,27,30,34,39,44,48,50,52,53,56,59,62,66,68,71,74,78,81,85,88,92,95,100,105,111,117,122,126,130,136,143,151,160,167,174,184,192,201,211,221,227,236,250,264,279,295,309,323,338,356,372,391,437,486,538,593,651,698,750,804,866,932,1004,1084,1173,1272],"species":{"アゴジムシ":0,"アチゲータ":0,"アチャモ":0,"アブソル":0,"アブリボン":0,"アブリー":0,"アリゲイツ":0,"アルクジラ":0,"アーボ":0,"アーボック":0,"イシズマイ":0,"イシツブテ":0,"イワパレス":0,"イワーク":0,"イーブイ":0,"イーブイ(ハロウィン)":0,"イーブイ(ホリデー)":0,"ウインディ":0,"ウインディ(ヒスイ)":0,"ウェルカモ":0,"ウェーニバル":0,"ウォーグル":0,"ウソッキー":0,"ウソハチ":0,"ウッウ":0,"ウツドン":0,"ウツボット":0,"ウパー":0,"ウパー(パルデア)":0,"エルフーン":0,"エルレイド":0,"エレズン":0,"エンテイ":2,"エンペルト":0,"エーフィ":0,"オコリザル":0,"オンバット":0,"オンバーン":0,"オーダイル":0,"カイリュー":1,"カイロス":0,"カゲボウズ":0,"カヌチャン":0,"カメックス":0,"カメール":0,"カモネギ":0,"カラカラ":0,"ガチゴラス":0,"ガラガラ":0,"ガルーラ":0,"ガーディ":0,"ガーディ(ヒスイ)":0,"キテルグマ":0,"キモリ":0,"キャタピー":0,"キュウコン":0,"キュウコン(アローラ)":0,"キュワワー":0,"キルリア":0,"クチート":0,"クレセリア":2,"クワガノン":0,"クワッス":0,"グレイシア":0,"グレッグル":0,"ケッキング":0,"ゲンガー":0,"コイル":0,"ココドラ":0,"コダック":0,"コドラ":0,"コモルー":1,"コラッタ":0,"コリンク":0,"ゴウカザル":0,"ゴクリン":0,"ゴルダック":0,"ゴローニャ":0,"ゴローン":0,"ゴース":0,"ゴースト":0,"サナギラス":1,"サンダース":0,"サンド":0,"サンドパン":0,"サーナイト":0,"シャワーズ":0,"ジジーロン":0,"ジバコイル":0,"ジュカイン":0,"ジュプトル":0,"ジュペッタ":0,"スイクン":2,"ストリンダー(ハイ)":0,"ストリンダー(ロー)":0,"ゼニガメ":0,"ソーナノ":0,"ソーナンス":0,"タツベイ":1,"タマゲタケ":0,"タマザラシ":0,"タマザラシ(ホリデー)":0,"ダグトリオ":0,"ダークライ":3,"チコリータ":0,"チゴラス":0,"チルタリス":0,"チルット":0,"ツボツボ":0,"ディグダ":0,"デカヌチャン":0,"デデンネ":0,"デリバード":0,"デルビル":0,"デンヂムシ":0,"デンリュウ":0,"トゲキッス":0,"トゲチック":0,"トゲデマル":0,"トゲピー":0,"トドグラー":0,"トドゼルガ":0,"トランセル":0,"ドオー":0,"ドクロッグ":0,"ドダイトス":0,"ドンカラス":0,"ドードリオ":0,"ドードー":0,"ナエトル":0,"ナカヌチャン":0,"ナックラー":0,"ナマケロ":0,"ニャオハ":0,"ニャローテ":0,"ニャース":0,"ニューラ":0,"ニンフィア":0,"ヌイコグマ":0,"ヌオー":0,"ヌマクロー":0,"ネイティ":0,"ネイティオ":0,"ハガネール":0,"ハクリュー":1,"ハピナス":0,"ハヤシガメ":0,"ハルクジラ":0,"バクフーン":0,"バケッチャ(おおだま)":0,"バケッチャ(こだま)":0,"バケッチャ(ちゅうだま)":0,"バケッチャ(ギガだま)":0,"バシャーモ":0,"バタフリー":0,"バリヤード":0,"バンギラス":1,"パモ":0,"パモット":0,"パンプジン(おおだま)":0,"パンプジン(こだま)":0,"パンプジン(ちゅうだま)":0,"パンプジン(ギガだま)":0,"パーモット":0,"ヒコザル":0,"ヒトカゲ":0,"ヒノアラシ":0,"ビブラーバ":0,"ピィ":0,"ピカチュウ":0,"ピカチュウ(キャプテン)":0,"ピカチュウ(ハロウィン)":0,"ピカチュウ(ホリデー)":0,"ピクシー":0,"ピチュー":0,"ピッピ":0,"ピンプク":0,"フシギソウ":0,"フシギダネ":0,"フシギバナ":0,"フライゴン":0,"フワライド":0,"フワンテ":0,"ブラッキー":0,"ブースター":0,"プクリン":0,"ププリン":0,"プラスル":0,"プリン":0,"ヘラクロス":0,"ヘルガー":0,"ベイリーフ":0,"ペルシアン":0,"ホゲータ":0,"ボスゴドラ":0,"ボーマンダ":1,"ポッタイシ":0,"ポッチャマ":0,"マイナン":0,"マグマラシ":0,"マスカーニャ":0,"マダツボミ":0,"マニューラ":0,"マネネ":0,"マルノーム":0,"マンキー":0,"ミカルゲ":0,"ミズゴロウ":0,"ミニリュウ":1,"ミミッキュ":0,"ミュウ":3,"ミュウツー":2,"ムウマ":0,"ムウマージ":0,"ムシャーナ":0,"ムンナ":0,"メガニウム":0,"メタモン":0,"メリープ":0,"モウカザル":0,"モココ":0,"モスノウ":0,"モロバレル":0,"モンメン":0,"ヤドキング":0,"ヤドラン":0,"ヤドン":0,"ヤミカラス":0,"ヤミラミ":0,"ヤルキモノ":0,"ユキカブリ":0,"ユキノオー":0,"ユキハミ":0,"ヨーギラス":1,"ライコウ":2,"ライチュウ":0,"ラウドボーン":0,"ラグラージ":0,"ラッキー":0,"ラッタ":0,"ラティアス":2,"ラティオス":2,"ラルトス":0,"リオル":0,"リザード":0,"リザードン":0,"リーフィア":0,"ルカリオ":0,"ルクシオ":0,"ルチャブル":0,"レアコイル":0,"レントラー":0,"ロコン":0,"ロコン(アローラ)":0,"ワカシャモ":0,"ワシボン":0,"ワニノコ":0}}
+</script>
+<script>
+"use strict";
+
+function makePlanner(data) {
+  const maxLevel = data.growth.length;
+  const experience = [[40, 47, 33], [35, 41, 29], [25, 30, 21]];
+  const thresholds = data.growth[0].map((_, type) => {
+    let total = 0;
+    return data.growth.map((row) => (total += row[type]));
+  });
+
+  function compareKeys(a, b, keys) {
+    for (const key of keys) {
+      const difference = a[key] - b[key];
+      if (difference !== 0) return difference;
+    }
+    return 0;
+  }
+
+  function best(plans, keys) {
+    return plans.reduce((choice, plan) => !choice || compareKeys(plan, choice, keys) < 0 ? plan : choice, null);
+  }
+
+  function efficient(plans) {
+    const sorted = [...plans].sort((a, b) => compareKeys(a, b, ["candy", "shards", "boosted"]));
+    let minimum = Infinity;
+    return sorted.filter((plan) => {
+      if (plan.shards >= minimum) return false;
+      minimum = plan.shards;
+      return true;
+    });
+  }
+
+  function choices(plans) {
+    const candidates = efficient(plans);
+    const candy = candidates[0];
+    const shards = candidates.at(-1);
+    const candyRange = shards.candy - candy.candy || 1;
+    const shardsRange = candy.shards - shards.shards || 1;
+    function regret(plan) {
+      return Math.max((plan.candy - candy.candy) / candyRange, (plan.shards - shards.shards) / shardsRange);
+    }
+    const balance = candidates.reduce((a, b) => {
+      const difference = regret(b) - regret(a);
+      return difference < -1e-12 || (Math.abs(difference) <= 1e-12 && b.shards < a.shards) ? b : a;
+    });
+    return { shards, balance, candy };
+  }
+
+  function levelFor(type, xp) {
+    const table = thresholds[type];
+    let lo = 0;
+    let hi = table.length;
+    while (lo + 1 < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (table[mid] <= xp) lo = mid;
+      else hi = mid;
+    }
+    return lo + 1;
+  }
+
+  function nextXp(type, level) {
+    const table = thresholds[type];
+    return level < maxLevel ? table[level] - table[level - 1] : 0;
+  }
+
+  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
+    candyBudget = Infinity, shardBudget = Infinity }) {
+    const table = thresholds[type];
+    const startXp = start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
+    const targetXp = table[goal - 1];
+
+    function spend(xp, maxCandy, maxShards, boost) {
+      let candy = 0;
+      let shards = 0;
+      let level = levelFor(type, xp);
+      // Within a level, the price and EXP per candy stay constant.
+      while (xp < targetXp && candy < maxCandy) {
+        const band = level < 25 ? 0 : level < 30 ? 1 : 2;
+        const gain = experience[band][nature] * (boost ? xpMultiplier : 1);
+        const price = data.cost[level - 1] * (boost ? shardMultiplier : 1);
+        const count = Math.min(
+          Math.ceil((table[level] - xp) / gain),
+          maxCandy - candy,
+          Math.floor((maxShards - shards) / price),
+        );
+        if (count < 1) break;
+        xp += count * gain;
+        candy += count;
+        shards += count * price;
+        level = levelFor(type, xp);
+      }
+      return { xp, candy, shards, level };
+    }
+
+    function planFor(prefix, normal) {
+      return {
+        boosted: prefix.candy, boostShards: prefix.shards, boostLevel: prefix.level,
+        normal: normal.candy, normalShards: normal.shards, endLevel: normal.level,
+        candy: prefix.candy + normal.candy, shards: prefix.shards + normal.shards,
+        gained: normal.xp - startXp, xp: normal.xp, missingXp: Math.max(0, targetXp - normal.xp),
+      };
+    }
+
+    const plans = [];
+    let reachable = null;
+    let prefix = { xp: startXp, candy: 0, shards: 0, level: start };
+    for (;;) {
+      const plan = planFor(prefix, spend(prefix.xp, Infinity, Infinity, false));
+      plan.affordable = plan.candy <= candyBudget && plan.shards <= shardBudget;
+      plans.push(plan);
+      if (prefix.candy >= boostLimit || prefix.xp >= targetXp) break;
+      const next = spend(prefix.xp, 1, Infinity, true);
+      prefix = { xp: next.xp, level: next.level, candy: prefix.candy + 1, shards: prefix.shards + next.shards };
+    }
+    const feasible = plans.filter((plan) => plan.affordable);
+    if (feasible.length === 0) {
+      prefix = { xp: startXp, candy: 0, shards: 0, level: start };
+      for (;;) {
+        const normal = spend(prefix.xp, candyBudget - prefix.candy, shardBudget - prefix.shards, false);
+        const plan = planFor(prefix, normal);
+        if (!reachable || plan.xp > reachable.xp ||
+            (plan.xp === reachable.xp && compareKeys(plan, reachable, ["shards", "candy", "boosted"]) < 0)) {
+          reachable = plan;
+        }
+        if (prefix.candy >= boostLimit || prefix.candy >= candyBudget || prefix.xp >= targetXp) break;
+        const next = spend(prefix.xp, 1, shardBudget - prefix.shards, true);
+        if (next.candy === 0) break;
+        prefix = { xp: next.xp, level: next.level, candy: prefix.candy + 1, shards: prefix.shards + next.shards };
+      }
+    }
+    const nextLevel = Math.min(maxLevel, reachable?.endLevel + 1 || goal);
+    const xpToNext = reachable ? Math.max(0, table[nextLevel - 1] - reachable.xp) : 0;
+    return {
+      plans, choices: choices(feasible.length ? feasible : plans), reachable, xpToNext,
+      fewestCandy: best(plans, ["candy", "shards", "boosted"]),
+      fewestShards: best(plans, ["shards", "candy", "boosted"]),
+    };
+  }
+
+  return { maxLevel, nextXp, simulate };
+}
+
+if (typeof module !== "undefined") module.exports = { makePlanner };
+</script>
+<script>
+"use strict";
+
+(() => {
+  const byId = (id) => document.getElementById(id);
+  const write = (id, text) => { byId(id).textContent = text; };
+  const data = JSON.parse(byId("game-data").textContent);
+  const planner = makePlanner(data);
+  const format = new Intl.NumberFormat("ja-JP").format;
+  const signed = new Intl.NumberFormat("ja-JP", { signDisplay: "exceptZero" }).format;
+  const integer = (field) => byId(field).valueAsNumber;
+  const optional = (field, fallback) => byId(field).value === "" ? fallback : integer(field);
+  const form = byId("conditions");
+  const allocation = byId("allocation");
+  const buttons = [...document.querySelectorAll("[data-choice]")];
+  const labels = { shards: "かけら最少", balance: "均衡点の候補", candy: "アメ最少", reachable: "手持ちでの到達" };
+  const presets = {
+    off: [1, 1, 0, ""],
+    holiday: [2, 5, 500, "1日500個まで。残り枠に合わせて変更できます。"],
+    mini: [2, 4, 50, "1日50個まで。残り枠に合わせて変更できます。"],
+    custom: [2, 6, 50, ""],
+  };
+  const modifierFields = ["xp-multiplier", "shard-multiplier", "boost-limit"];
+  let activePreset = "custom";
+  let result;
+  let input;
+  let axes;
+
+  for (const species of Object.keys(data.species).sort((a, b) => a.localeCompare(b, "ja"))) {
+    const option = document.createElement("option");
+    option.value = species;
+    byId("species-list").append(option);
+  }
+
+  function normalizeName(name) {
+    return name.normalize("NFKC").trim().replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
+  }
+  const bySpecies = new Map(Object.entries(data.species).map(([name, type]) => [normalizeName(name), type]));
+  byId("species").addEventListener("input", () => {
+    const speciesType = bySpecies.get(normalizeName(byId("species").value));
+    if (speciesType !== undefined) byId("type").value = speciesType;
+  });
+  byId("type").addEventListener("change", () => {
+    const speciesType = bySpecies.get(normalizeName(byId("species").value));
+    if (speciesType !== undefined && speciesType !== Number(byId("type").value)) byId("species").value = "";
+  });
+
+  function setPreset() {
+    const next = byId("boost").value;
+    if (activePreset === "custom") {
+      modifierFields.forEach((id, index) => { presets.custom[index] = byId(id).value; });
+    }
+    activePreset = next;
+    const values = presets[next];
+    modifierFields.forEach((id, index) => { byId(id).value = values[index]; });
+    byId("boost-fields").hidden = next === "off";
+    byId("xp-multiplier").readOnly = byId("shard-multiplier").readOnly = next !== "custom";
+    byId("preset-note").hidden = !values[3];
+    write("preset-note", values[3]);
+  }
+  byId("boost").addEventListener("input", setPreset);
+
+  function computeAxis(values) {
+    const minimum = Math.min(...values);
+    const maximum = Math.max(...values);
+    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, maximum - minimum) / 3)));
+    const step = ([1, 2, 5, 10].find((n) => n * power >= (maximum - minimum) / 4) ?? 10) * power;
+    const low = Math.floor(minimum / step) * step;
+    let high = Math.ceil(maximum / step) * step;
+    if (high - low < 2 * step) high = low + 2 * step;
+    if (Math.round((high - low) / step) % 2 === 1) high += step;
+    return { low, high, y: (value) => 100 - (value - low) / (high - low) * 95 };
+  }
+
+  function x(index) {
+    return 400 * index / (result.plans.length - 1);
+  }
+
+  function renderChart() {
+    const max = result.plans.length - 1;
+    byId("comparison").hidden = max === 0;
+    if (!max) return;
+    allocation.max = max;
+    write("allocation-max", format(max) + " 個");
+    axes = {};
+    for (const key of ["candy", "shards"]) {
+      const axis = computeAxis(result.plans.map((plan) => plan[key]));
+      axes[key] = axis;
+      [...byId("axis-" + key).children].forEach((tick, index) => {
+        tick.textContent = format(axis.high - index * (axis.high - axis.low) / 2);
+      });
+      const points = result.plans.map((plan, index) => x(index) + "," + axis.y(plan[key])).join(" ");
+      byId("line-" + key).setAttribute("points", points);
+    }
+    byId("chart").setAttribute("aria-label", "ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
+      format(result.fewestCandy.candy) + "個、かけら最少 " + format(result.fewestShards.shards) + "。");
+  }
+
+  function drawMarker(plan, partial) {
+    const markerIds = ["chart-guide", "dot-candy", "dot-shards"];
+    markerIds.forEach((id) => { byId(id).style.visibility = partial ? "hidden" : "visible"; });
+    if (partial || result.plans.length === 1) return;
+    const px = x(plan.boosted);
+    byId("chart-guide").setAttribute("d", "M" + px + " 5V100");
+    for (const key of ["candy", "shards"]) {
+      const dot = byId("dot-" + key);
+      const py = axes[key].y(plan[key]);
+      for (const [attr, value] of Object.entries({ x1: px, x2: px, y1: py, y2: py + 0.05 })) {
+        dot.setAttribute(attr, value);
+      }
+    }
+  }
+
+  function inventoryMessage(plan, partial) {
+    if (partial) return "目標まであと " + format(plan.missingXp) + " EXP ／ 次のレベルまで " + format(result.xpToNext) + " EXP";
+    const items = [["アメ", input.candyBudget, plan.candy, " 個"], ["かけら", input.shardBudget, plan.shards, ""]];
+    return items.filter(([, budget]) => Number.isFinite(budget)).map(([name, budget, used, unit]) => {
+      const difference = budget - used;
+      return name + (difference >= 0 ? " 残り " : " 不足 ") + format(Math.abs(difference)) + unit;
+    }).join(" ／ ");
+  }
+
+  function renderPlan(plan, choice) {
+    const partial = choice === "reachable";
+    const budgeted = Number.isFinite(input.candyBudget) || Number.isFinite(input.shardBudget);
+    write("level-summary", "Lv." + input.start + " → Lv." + plan.endLevel);
+    const state = byId("budget-state");
+    state.hidden = !budgeted;
+    state.textContent = partial ? "目標未達" : plan.affordable ? "予算内" : "予算超過";
+    write("total-shards", format(plan.shards));
+    write("total-candy", format(plan.candy));
+    write("gained", format(plan.gained));
+    write("plan-name", labels[choice] ?? (plan.boosted ? "ブースト " + format(plan.boosted) + " 個" : "通常のみ"));
+    const baseline = result.plans[0];
+    byId("delta").hidden = partial || plan.boosted === 0;
+    write("delta", "通常のみ比　アメ " + signed(plan.candy - baseline.candy) + " 個 ／ かけら " + signed(plan.shards - baseline.shards));
+    byId("inventory").hidden = !budgeted;
+    write("inventory", inventoryMessage(plan, partial));
+    for (const [key, active, level, count, shards] of [
+      ["boost", "アメブースト", plan.boostLevel, plan.boosted, plan.boostShards],
+      ["normal", "通常強化", plan.endLevel, plan.normal, plan.normalShards],
+    ]) {
+      byId(key + "-step").hidden = count === 0;
+      write(key + "-step-title", active + " → Lv." + level);
+      write(key + "-step-cost", "アメ " + format(count) + " 個 · かけら " + format(shards));
+    }
+    allocation.value = plan.boosted;
+    write("allocation-count", format(plan.boosted) + " 個");
+    allocation.setAttribute("aria-valuetext", format(plan.boosted) + " 個");
+    for (const button of buttons) button.setAttribute("aria-pressed", button.dataset.choice === choice);
+    drawMarker(plan, partial);
+  }
+
+  function refresh() {
+    const type = Number(byId("type").value);
+    const start = integer("start");
+    const goal = integer("goal");
+    const remaining = byId("remaining");
+    const validStart = Number.isInteger(start) && start >= 1 && start <= planner.maxLevel;
+    const maxRemaining = validStart ? planner.nextXp(type, start) : 0;
+    remaining.disabled = validStart && start === planner.maxLevel;
+    if (maxRemaining) {
+      remaining.max = maxRemaining;
+      remaining.placeholder = format(maxRemaining);
+    } else {
+      remaining.removeAttribute("max");
+      remaining.placeholder = "";
+    }
+    const badField = [...form.querySelectorAll("input")].find((field) => !field.validity.valid);
+    let error = "";
+    if (badField === remaining) {
+      error = "次のレベルまでのEXPは1〜" + format(maxRemaining) + "の整数で入力してください。";
+    } else if (badField) {
+      const label = badField.closest("label").firstChild.textContent.trim();
+      error = label + "を指定範囲内の整数で入力してください。";
+    } else if (goal < start) {
+      error = "目標のレベルは現在のレベル以上にしてください。";
+    }
+    byId("form-error").hidden = !error;
+    write("form-error", error);
+    byId("result-area").hidden = !!error;
+    if (error) return;
+
+    input = {
+      type, start, goal, nature: Number(byId("nature").value),
+      remaining: remaining.disabled ? null : optional("remaining", null),
+      boostLimit: integer("boost-limit"), xpMultiplier: integer("xp-multiplier"), shardMultiplier: integer("shard-multiplier"),
+      candyBudget: optional("candy-budget", Infinity), shardBudget: optional("shard-budget", Infinity),
+    };
+    result = planner.simulate(input);
+    buttons.find((button) => button.dataset.choice === "reachable").hidden = !result.reachable;
+    renderChart();
+    if (result.reachable) {
+      renderPlan(result.reachable, "reachable");
+      return;
+    }
+    const candyLimited = Number.isFinite(input.candyBudget);
+    const shardsLimited = Number.isFinite(input.shardBudget);
+    const preferred = candyLimited && !shardsLimited ? "shards" : shardsLimited && !candyLimited ? "candy" : "balance";
+    renderPlan(result.choices[preferred], result.plans.length > 1 ? preferred : undefined);
+  }
+
+  allocation.addEventListener("input", () => renderPlan(result.plans[allocation.valueAsNumber]));
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const choice = button.dataset.choice;
+      renderPlan(choice === "reachable" ? result.reachable : result.choices[choice], choice);
+    });
+  }
+  form.addEventListener("input", refresh);
+  form.addEventListener("submit", (event) => event.preventDefault());
+  refresh();
+})();
+</script>
+</body>
+</html>
