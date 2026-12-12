@@ -167,7 +167,7 @@
   #sleep-planner .ep-pokemon > summary strong { font-size:15px; }
   #sleep-planner .ep-row-body { display:grid; gap:12px; }
   #sleep-planner .ep-exchange { padding-top:10px; border-top:1px solid var(--sp-line); }
-  #sleep-planner .ep-exchange > label { margin-top:6px; }
+  #sleep-planner .ep-dedicated-candy { margin-top:8px; max-width:15rem; overflow-wrap:anywhere; }
   #sleep-planner #refresh-status { margin:0 0 8px; }
   #sleep-planner .ep-actions { display:flex; flex-wrap:wrap; gap:6px; }
   #sleep-planner .ep-page button { min-height:36px; border:1px solid var(--sp-line); background:var(--sp-highlight); color:var(--sp-green); padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
@@ -251,7 +251,7 @@
       </section>
       <details class="sp-settings ep-stock" id="stock-section">
         <summary>共有するアメ在庫</summary>
-        <p class="sp-note">ここで在庫を入力し、各ポケモンの「交換に使うアメ」で配分します。空欄の在庫は上限を指定しません。</p>
+        <p class="sp-note">入力した在庫を、各ポケモンの「使用するアメ」の内訳と照合します。空欄は在庫の上限なしとして扱います。</p>
         <div id="shared-stock"></div>
       </details>
     </form>
@@ -281,14 +281,16 @@
       <label>EXP補正（性格） <select data-field="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
       <label>現在のレベル <input data-field="start" type="number" min="1" max="70" inputmode="numeric" required></label>
       <label>次のレベルまであと（EXP） <input data-field="remaining" type="number" min="1" inputmode="numeric" placeholder="任意"></label>
-      <label>ブーストに使うアメ <input data-field="boost" type="number" min="0" max="99999" inputmode="numeric" required></label>
     </div>
       <section class="ep-exchange">
-        <h3>交換に使うアメ</h3>
+        <h3>使用するアメ</h3>
         <div class="ep-fields" data-exchange-manual>
-        <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
-        <label>対象のタイプ <select data-field="element"></select></label>
-      </div>
+          <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
+          <label>対象のタイプ <select data-field="element"></select></label>
+        </div>
+        <label class="ep-dedicated-candy"><span data-dedicated-label>そのポケモンのアメ</span>
+          <input data-field="dedicated" type="number" min="0" max="99999" inputmode="numeric" placeholder="0">
+        </label>
         <div data-exchanges></div>
       </section>
       <div class="ep-actions"><button type="button" data-remove>ポケモンを削除</button></div>
@@ -666,7 +668,7 @@ function attachSpeciesPicker(input, getNames) {
   }
   const freshRow = () => ({
     id: createId(), species: "", family: "", element: "", type: "0", nature: "0", start: "30",
-    remaining: "", boost: "0", exchange: { handy: ["", "", ""] }, typedByType: {},
+    remaining: "", dedicated: "", exchange: { handy: ["", "", ""] }, typedByType: {},
   });
   const freshPlan = () => ({
     id: null, name: "", mode: "mini", days: "7", usedToday: "", shardBudget: "",
@@ -825,6 +827,17 @@ function attachSpeciesPicker(input, getNames) {
       .filter((form) => form.family === known.family).map((form) => form.element)])];
   }
 
+  function exchangeUses(row, eligible) {
+    const uses = row.exchange.handy.map((amount, size) =>
+      ({ key: "handy:" + size, count: Number(amount), rate: rates.handy[size] }));
+    for (const type of eligible) {
+      for (const [size, amount] of row.typedByType[type].entries()) {
+        uses.push({ key: "type:" + type + ":" + size, count: Number(amount), rate: rates.typed[size] });
+      }
+    }
+    return uses;
+  }
+
   function updateExchange(node, row) {
     const known = knownSpecies(row);
     const manual = node.querySelector("[data-exchange-manual]");
@@ -854,6 +867,14 @@ function attachSpeciesPicker(input, getNames) {
     }
     const eligible = familyTypes(row);
     for (const type of eligible) row.typedByType[type] ??= ["", "", ""];
+    const family = familyName(row);
+    node.querySelector("[data-dedicated-label]").textContent = family ? family + "のアメ" : "そのポケモンのアメ";
+    if (row.dedicated === undefined) {
+      const converted = exchangeUses(row, eligible).reduce((sum, { count, rate }) => sum + count * rate, 0);
+      row.dedicated = String(Math.max(0, (Number(row.boost) || 0) - converted));
+      delete row.boost;
+      node.querySelector('[data-field="dedicated"]').value = row.dedicated;
+    }
     const retained = Object.keys(row.typedByType).filter((type) =>
       !eligible.includes(type) && row.typedByType[type].some((quantity) => quantity !== ""));
     const groups = [...eligible, ...retained].map((type) => [type, row.typedByType[type]]);
@@ -893,7 +914,6 @@ function attachSpeciesPicker(input, getNames) {
     let candy = 0;
     let shards = 0;
     const usage = new Map();
-    const familyUse = new Map();
     const tally = (key, count) => usage.set(key, (usage.get(key) ?? 0) + count);
     const event = modifiers[plan.mode];
     const rawLimit = event.limit * Number(plan.days);
@@ -918,27 +938,20 @@ function attachSpeciesPicker(input, getNames) {
         invalid = true;
         continue;
       }
-      let conversion = 0;
       const eligible = familyTypes(row);
-      for (const [size, quantity] of row.exchange.handy.entries()) {
-        const count = Number(quantity);
-        tally("handy:" + size, count);
-        conversion += count * rates.handy[size];
-      }
       for (const [element, amounts] of Object.entries(row.typedByType)) {
-        if (!eligible.includes(element)) {
-          if (amounts.some((quantity) => Number(quantity))) {
-            warnings.push(title + "の" + (element ? element + "タイプは交換対象外" : "交換タイプを指定してください"));
-          }
-          continue;
-        }
-        for (const [size, quantity] of amounts.entries()) {
-          const count = Number(quantity);
-          tally("type:" + element + ":" + size, count);
-          conversion += count * rates.typed[size];
+        if (!eligible.includes(element) && amounts.some((quantity) => Number(quantity))) {
+          warnings.push(title + "の" + (element ? element + "タイプは交換対象外" : "交換タイプを指定してください"));
         }
       }
-      const requested = Number(row.boost);
+      const dedicated = Number(row.dedicated);
+      const family = familyName(row);
+      if (family) tally("family:" + family, dedicated);
+      let requested = dedicated;
+      for (const { key, count, rate } of exchangeUses(row, eligible)) {
+        tally(key, count);
+        requested += count * rate;
+      }
       const result = engine.boostedReach({
         type, nature: Number(row.nature), start,
         remaining: !row.remaining || remainingField.disabled ? null : Number(row.remaining),
@@ -946,25 +959,15 @@ function attachSpeciesPicker(input, getNames) {
       });
       candy += result.candy;
       shards += result.shards;
-      const family = familyName(row);
-      if (family) {
-        const shared = familyUse.get(family) ?? { candy: 0, conversion: 0 };
-        shared.candy += result.candy;
-        shared.conversion += conversion;
-        familyUse.set(family, shared);
-      }
       const progress = result.xpToNext ? "（次まで " + format(result.xpToNext) + " EXP）" : "（上限）";
       const unused = requested > result.candy ? "（未使用 " + format(requested - result.candy) + " 個）" : "";
       output.textContent = "到達 Lv." + result.level + progress +
-        " ／ アメ " + format(result.candy) + " 個" + unused + " ／ かけら " + format(result.shards);
+        " ／ アメ合計 " + format(requested) + " 個" + unused + " ／ かけら " + format(result.shards);
       gauge.max = engine.nextXp(type, result.level) || 1;
       gauge.value = gauge.max - result.xpToNext;
       gauge.setAttribute("aria-valuetext", result.xpToNext
         ? format(gauge.value) + " ／ " + format(gauge.max) + " EXP" : "レベル上限に到達");
       gauge.hidden = false;
-    }
-    for (const [family, totals] of familyUse) {
-      tally("family:" + family, Math.max(0, totals.candy - totals.conversion));
     }
     for (const [key, count] of usage) {
       const inStock = plan.stock[key];
