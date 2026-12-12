@@ -111,13 +111,18 @@
     border: 1px solid var(--sp-line); border-radius: 7px; font: inherit;
     font-size: 14px; font-weight: 550; opacity: 1;
   }
-  #sleep-planner .sp-settings :read-only:not(select) { opacity: .9; }
+  #sleep-planner .sp-settings input[readonly] { opacity: .9; }
   #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
   #sleep-planner .sp-settings label { display: block; }
   #sleep-planner .sp-species-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-top: 4px; }
   #sleep-planner .sp-species-controls input { margin-top: 0; }
   #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
   #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
+  #sleep-planner .sp-species-picker { position:relative; min-width:0; }
+  #sleep-planner .sp-species-options { position:absolute; inset:calc(100% + 4px) 0 auto; z-index:10; max-height:226px; overflow:auto; overscroll-behavior:contain; background:var(--sp-panel); border:1px solid var(--sp-line); border-radius:8px; box-shadow:0 5px 14px #0002; }
+  #sleep-planner .sp-species-options [role="option"] { padding:7px 9px; line-height:1.35; cursor:pointer; overflow-wrap:anywhere; }
+  #sleep-planner .sp-species-options [role="option"]:hover,
+  #sleep-planner .sp-species-options [aria-selected="true"] { background:var(--sp-highlight); }
   #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
   #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
@@ -180,6 +185,7 @@
   #sleep-planner .ep-stock summary { display:list-item; }
   #sleep-planner .ep-stock[open] > summary { margin-bottom:8px; }
   #sleep-planner .ep-stock fieldset, #sleep-planner [data-exchanges] fieldset { margin-top:8px; }
+  #sleep-planner [data-typed-groups] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:0 12px; }
   #sleep-planner .ep-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   #sleep-planner .ep-family-stock { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   @container (max-width: 650px) {
@@ -226,7 +232,6 @@
       <section aria-labelledby="pokemon-title">
         <div class="ep-heading"><h2 id="pokemon-title">育てるポケモン</h2><div class="ep-actions"><button id="refresh-species" type="button">一覧を更新</button><button id="add-pokemon" type="button">＋ ポケモンを追加</button></div></div>
         <p id="refresh-status" class="sp-note" role="status" hidden></p>
-        <datalist id="event-species"></datalist>
         <div id="pokemon-list" class="ep-list"></div>
       </section>
       <details class="sp-settings ep-stock" id="stock-section">
@@ -252,7 +257,7 @@
     <summary><strong data-heading>ポケモン</strong><span class="ep-row-result" data-result></span></summary>
     <div class="ep-row-body">
     <div class="ep-fields">
-      <label>ポケモンの種族 <input data-field="species" type="search" list="event-species" maxlength="48" autocomplete="off" placeholder="種族名で検索"></label>
+      <div><label data-species-label>ポケモンの種族</label><input data-field="species" type="search" maxlength="48" autocomplete="off" placeholder="種族名で検索"></div>
       <label>必要EXPタイプ <select data-field="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
       <label>EXP補正（性格） <select data-field="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
       <label>ブーストに使うアメ <input data-field="boost" type="number" min="0" max="99999" inputmode="numeric" required></label>
@@ -262,8 +267,6 @@
     </div>
       <section class="ep-exchange">
         <h3>交換に使うアメ</h3>
-        <p class="sp-note" data-exchange-info hidden></p>
-        <label data-type-picker hidden>別のタイプを追加（対応する姿を所持） <select data-add-type></select></label>
         <div class="ep-fields" data-exchange-manual>
         <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
         <label>対象のタイプ <select data-field="element"></select></label>
@@ -470,11 +473,138 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
 <script>
 "use strict";
 
+function pokemonSearchKey(name) {
+  return name.normalize("NFKC").trim().replace(/\s+/g, "")
+    .replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
+}
+
+function attachSpeciesPicker(input, getNames) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "sp-species-picker";
+  const list = document.createElement("div");
+  list.className = "sp-species-options";
+  list.id = input.id + "-options";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "ポケモンの種族候補");
+  list.hidden = true;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", list.id);
+  input.setAttribute("aria-expanded", "false");
+  input.before(wrapper);
+  wrapper.append(input, list);
+
+  let matches = [];
+  let active = -1;
+  let overview = false;
+  let choosing = false;
+
+  function activate(index) {
+    const previous = list.children[active];
+    if (previous) previous.setAttribute("aria-selected", "false");
+    active = index;
+    if (active < 0) {
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    const next = list.children[active];
+    next.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", next.id);
+    if (next.offsetTop < list.scrollTop) list.scrollTop = next.offsetTop;
+    if (next.offsetTop + next.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = next.offsetTop + next.offsetHeight - list.clientHeight;
+    }
+  }
+
+  function show(all, scrollToCurrent = false) {
+    overview = all;
+    activate(-1);
+    const query = all ? "" : pokemonSearchKey(input.value);
+    matches = getNames().filter((name) => pokemonSearchKey(name).includes(query));
+    const options = matches.map((name, index) => {
+      const element = document.createElement("div");
+      element.id = list.id + "-" + index;
+      element.dataset.index = index;
+      element.setAttribute("role", "option");
+      element.setAttribute("aria-selected", "false");
+      element.textContent = name;
+      return element;
+    });
+    list.replaceChildren(...options);
+    list.hidden = !options.length;
+    input.setAttribute("aria-expanded", String(!list.hidden));
+    list.scrollTop = 0;
+    if (scrollToCurrent && input.value) {
+      const current = matches.findIndex((name) => pokemonSearchKey(name) === pokemonSearchKey(input.value));
+      if (current >= 0) activate(current);
+    }
+  }
+
+  function close() {
+    activate(-1);
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  }
+
+  function choose(index) {
+    const name = matches[index];
+    if (!name) return;
+    input.value = name;
+    close();
+    choosing = true;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    choosing = false;
+  }
+
+  input.addEventListener("focus", () => {
+    input.select();
+    show(true, true);
+  });
+  input.addEventListener("click", () => {
+    if (list.hidden) {
+      input.select();
+      show(true, true);
+    }
+  });
+  input.addEventListener("input", () => {
+    if (!choosing && document.activeElement === input) show(false);
+  });
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !list.hidden) {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Enter" && !list.hidden && active >= 0 && !event.isComposing) {
+      event.preventDefault();
+      choose(active);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) show(true, true);
+      if (!matches.length) return;
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const previous = active < 0 && direction < 0 ? matches.length : active;
+      activate(Math.max(0, Math.min(matches.length - 1, previous + direction)));
+    }
+  });
+  list.addEventListener("mousedown", (event) => {
+    if (event.target.closest("[data-index]")) event.preventDefault();
+  });
+  list.addEventListener("click", (event) => {
+    const selected = event.target.closest("[data-index]");
+    if (selected) choose(Number(selected.dataset.index));
+  });
+  return { refresh: () => { if (!list.hidden) show(overview, overview); } };
+}
+</script>
+<script>
+"use strict";
+
 (() => {
   const byId = (id) => document.getElementById(id);
   const write = (id, value) => { byId(id).textContent = value; };
   const form = byId("event-form");
   const list = byId("pokemon-list");
+  const pickers = new WeakMap();
   const data = JSON.parse(byId("game-data").textContent);
   const engine = makePlanner(data);
   const format = new Intl.NumberFormat("ja-JP").format;
@@ -488,7 +618,9 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   const createId = () => crypto.randomUUID?.() ?? String(Date.now()) + Math.random();
   const clone = (value) => JSON.parse(JSON.stringify(value));
   let species = data.species;
-  let metadata = JSON.parse(byId("species-meta").textContent);
+  let speciesKeys = new Map();
+  let metadata = Object.fromEntries(Object.entries(JSON.parse(byId("species-meta").textContent))
+    .map(([name, entry]) => [speciesKey(name), entry]));
   let stockGroupsSignature;
   let storage = { draft: null, plans: [] };
   try {
@@ -531,8 +663,8 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
 
   function updateSpecies(catalog) {
     species = catalog;
-    const names = Object.keys(species);
-    byId("event-species").replaceChildren(...names.map((name) => option(name, name)));
+    speciesKeys = new Map(Object.entries(catalog).map(([name, type]) => [pokemonSearchKey(name), type]));
+    for (const row of list.children) pickers.get(row)?.refresh();
   }
   updateSpecies(species);
 
@@ -563,11 +695,16 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     }
     if (metaFetch.status === "fulfilled") {
       const entries = Object.entries(metaFetch.value).filter(([, entry]) => entry &&
-        typeof entry.name === "string" && typeof entry.family === "string" && elements.includes(entry.element));
+        typeof entry.name === "string" && typeof entry.family === "string" && elements.includes(entry.element))
+        .map(([name, entry]) => [speciesKey(name), entry]);
+      const before = metadata;
       metadata = { ...metadata, ...Object.fromEntries(entries) };
-      plan.rows.forEach((row, index) => updateExchange(list.children[index], row));
-      renderStocks();
-      calculate();
+        if (entries.some(([name, entry]) =>
+          before[name]?.family !== entry.family || before[name]?.element !== entry.element)) {
+          plan.rows.forEach((row, index) => updateExchange(list.children[index], row));
+          renderStocks();
+          calculate();
+        }
     }
     if (manual) {
       const added = Object.keys(species).length - previousCount;
@@ -613,6 +750,10 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
       ...elements.map((element) => option(element, element)));
     for (const field of node.querySelectorAll("[data-field]")) field.value = row[field.dataset.field] ?? "";
+    const speciesField = node.querySelector('[data-field="species"]');
+    speciesField.id = "event-species-" + row.id;
+    node.querySelector("[data-species-label]").htmlFor = speciesField.id;
+    pickers.set(node, attachSpeciesPicker(speciesField, () => Object.keys(species)));
     const exchange = node.querySelector("[data-exchanges]");
     const handy = stockGroup(names.handy, sizes.map((size, index) => countField(
       size + "（×" + rates.handy[index] + "）", row.exchange.handy[index], { exchange: "handy", size: index },
@@ -630,7 +771,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   }
 
   function speciesKey(name) {
-    return name.normalize("NFKC").replace(/\s+|のすがた|しゅ(?=\))/g, "");
+    return pokemonSearchKey(name.normalize("NFKC").replace(/のすがた|しゅ(?=\))/g, ""));
   }
 
   function knownSpecies(row) {
@@ -652,14 +793,11 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   function updateExchange(node, row) {
     const known = knownSpecies(row);
     const manual = node.querySelector("[data-exchange-manual]");
-    const picker = node.querySelector("[data-type-picker]");
-    const select = picker.querySelector("select");
-    const info = node.querySelector("[data-exchange-info]");
     manual.hidden = !!known || !(row.species.trim() || row.family || row.element);
-    info.hidden = !known;
     const defaultType = known?.element ?? row.element;
     if (!row.typedByType) {
-      const previousForm = row.exchangeForm && Object.hasOwn(metadata, row.exchangeForm) ? metadata[row.exchangeForm] : null;
+      const previousKey = speciesKey(row.exchangeForm ?? "");
+      const previousForm = Object.hasOwn(metadata, previousKey) ? metadata[previousKey] : null;
       const previousType = previousForm?.element ||
         (row.exchangeForm !== undefined && known ? defaultType : row.element || defaultType);
       const amounts = row.exchange.typed ?? ["", "", ""];
@@ -669,7 +807,6 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       row.typedByType[defaultType] ??= row.typedByType[""];
       delete row.typedByType[""];
     }
-    if (defaultType) row.typedByType[defaultType] ??= ["", "", ""];
     if (known) {
       const oldFamily = (row.family.trim() || row.species.trim()).normalize("NFKC");
       const newStock = "family:" + known.family;
@@ -679,14 +816,12 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
         plan.stock[newStock] = plan.stock[oldStock];
         delete plan.stock[oldStock];
       }
-      info.textContent = known.family + "のアメ · " + known.element + "タイプ";
     }
     const eligible = familyTypes(row);
-    const available = eligible.filter((type) => !Object.hasOwn(row.typedByType, type));
-    picker.hidden = !available.length;
-    select.replaceChildren(option("タイプを選択", ""), ...available.map((type) => option(type, type)));
-    const groups = Object.entries(row.typedByType).filter(([type, amounts]) =>
-      eligible.includes(type) || amounts.some((quantity) => quantity !== ""));
+    for (const type of eligible) row.typedByType[type] ??= ["", "", ""];
+    const retained = Object.keys(row.typedByType).filter((type) =>
+      !eligible.includes(type) && row.typedByType[type].some((quantity) => quantity !== ""));
+    const groups = [...eligible, ...retained].map((type) => [type, row.typedByType[type]]);
     node.querySelector("[data-typed-groups]").replaceChildren(...groups.map(([type, amounts]) => stockGroup(
       type ? type + "タイプのアメ" + (eligible.includes(type) ? "" : "（対象外）") : "タイプ未指定のアメ",
       sizes.map((size, index) => countField(size + "（×" + rates.typed[index] + "）", amounts[index],
@@ -834,20 +969,16 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const node = field.closest("[data-row]");
     if (node) {
       const row = plan.rows.find((entry) => entry.id === node.dataset.row);
-      if (Object.hasOwn(field.dataset, "addType")) {
-        if (!familyTypes(row).includes(field.value)) return;
-        row.typedByType[field.value] ??= ["", "", ""];
-        updateExchange(node, row);
-      } else if (field.dataset.exchange === "typed") {
+      if (field.dataset.exchange === "typed") {
         row.typedByType[field.dataset.element][field.dataset.size] = field.value;
       } else if (field.dataset.exchange) {
         row.exchange[field.dataset.exchange][field.dataset.size] = field.value;
       } else {
         row[field.dataset.field] = field.value;
         if (field.dataset.field === "species") {
-          const name = field.value.normalize("NFKC").trim();
-          if (Object.hasOwn(species, name)) {
-            row.type = String(species[name]);
+          const type = speciesKeys.get(pokemonSearchKey(field.value));
+          if (type !== undefined) {
+            row.type = String(type);
             node.querySelector('[data-field="type"]').value = row.type;
           }
         }

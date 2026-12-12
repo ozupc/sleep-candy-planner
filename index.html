@@ -112,13 +112,18 @@
     border: 1px solid var(--sp-line); border-radius: 7px; font: inherit;
     font-size: 14px; font-weight: 550; opacity: 1;
   }
-  #sleep-planner .sp-settings :read-only:not(select) { opacity: .9; }
+  #sleep-planner .sp-settings input[readonly] { opacity: .9; }
   #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
   #sleep-planner .sp-settings label { display: block; }
   #sleep-planner .sp-species-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-top: 4px; }
   #sleep-planner .sp-species-controls input { margin-top: 0; }
   #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
   #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
+  #sleep-planner .sp-species-picker { position:relative; min-width:0; }
+  #sleep-planner .sp-species-options { position:absolute; inset:calc(100% + 4px) 0 auto; z-index:10; max-height:226px; overflow:auto; overscroll-behavior:contain; background:var(--sp-panel); border:1px solid var(--sp-line); border-radius:8px; box-shadow:0 5px 14px #0002; }
+  #sleep-planner .sp-species-options [role="option"] { padding:7px 9px; line-height:1.35; cursor:pointer; overflow-wrap:anywhere; }
+  #sleep-planner .sp-species-options [role="option"]:hover,
+  #sleep-planner .sp-species-options [aria-selected="true"] { background:var(--sp-highlight); }
   #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
   #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
@@ -168,12 +173,11 @@
         <div class="sp-species">
           <label for="species">ポケモンの種族</label>
           <div class="sp-species-controls">
-            <input id="species" type="search" list="species-list" placeholder="種族名で検索（任意）" autocomplete="off">
+            <input id="species" type="search" placeholder="種族名で検索（任意）" autocomplete="off">
             <button id="get-species" type="button">一覧を取得</button>
           </div>
           <p class="sp-note" id="species-status" role="status" hidden></p>
         </div>
-        <datalist id="species-list"></datalist>
         <div class="sp-pair">
           <label>必要EXPタイプ <select id="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
           <label>EXP補正（性格） <select id="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
@@ -471,6 +475,132 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
 <script>
 "use strict";
 
+function pokemonSearchKey(name) {
+  return name.normalize("NFKC").trim().replace(/\s+/g, "")
+    .replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
+}
+
+function attachSpeciesPicker(input, getNames) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "sp-species-picker";
+  const list = document.createElement("div");
+  list.className = "sp-species-options";
+  list.id = input.id + "-options";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "ポケモンの種族候補");
+  list.hidden = true;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", list.id);
+  input.setAttribute("aria-expanded", "false");
+  input.before(wrapper);
+  wrapper.append(input, list);
+
+  let matches = [];
+  let active = -1;
+  let overview = false;
+  let choosing = false;
+
+  function activate(index) {
+    const previous = list.children[active];
+    if (previous) previous.setAttribute("aria-selected", "false");
+    active = index;
+    if (active < 0) {
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    const next = list.children[active];
+    next.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", next.id);
+    if (next.offsetTop < list.scrollTop) list.scrollTop = next.offsetTop;
+    if (next.offsetTop + next.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = next.offsetTop + next.offsetHeight - list.clientHeight;
+    }
+  }
+
+  function show(all, scrollToCurrent = false) {
+    overview = all;
+    activate(-1);
+    const query = all ? "" : pokemonSearchKey(input.value);
+    matches = getNames().filter((name) => pokemonSearchKey(name).includes(query));
+    const options = matches.map((name, index) => {
+      const element = document.createElement("div");
+      element.id = list.id + "-" + index;
+      element.dataset.index = index;
+      element.setAttribute("role", "option");
+      element.setAttribute("aria-selected", "false");
+      element.textContent = name;
+      return element;
+    });
+    list.replaceChildren(...options);
+    list.hidden = !options.length;
+    input.setAttribute("aria-expanded", String(!list.hidden));
+    list.scrollTop = 0;
+    if (scrollToCurrent && input.value) {
+      const current = matches.findIndex((name) => pokemonSearchKey(name) === pokemonSearchKey(input.value));
+      if (current >= 0) activate(current);
+    }
+  }
+
+  function close() {
+    activate(-1);
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  }
+
+  function choose(index) {
+    const name = matches[index];
+    if (!name) return;
+    input.value = name;
+    close();
+    choosing = true;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    choosing = false;
+  }
+
+  input.addEventListener("focus", () => {
+    input.select();
+    show(true, true);
+  });
+  input.addEventListener("click", () => {
+    if (list.hidden) {
+      input.select();
+      show(true, true);
+    }
+  });
+  input.addEventListener("input", () => {
+    if (!choosing && document.activeElement === input) show(false);
+  });
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !list.hidden) {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Enter" && !list.hidden && active >= 0 && !event.isComposing) {
+      event.preventDefault();
+      choose(active);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) show(true, true);
+      if (!matches.length) return;
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const previous = active < 0 && direction < 0 ? matches.length : active;
+      activate(Math.max(0, Math.min(matches.length - 1, previous + direction)));
+    }
+  });
+  list.addEventListener("mousedown", (event) => {
+    if (event.target.closest("[data-index]")) event.preventDefault();
+  });
+  list.addEventListener("click", (event) => {
+    const selected = event.target.closest("[data-index]");
+    if (selected) choose(Number(selected.dataset.index));
+  });
+  return { refresh: () => { if (!list.hidden) show(overview, overview); } };
+}
+</script>
+<script>
+"use strict";
+
 (() => {
   const byId = (id) => document.getElementById(id);
   const write = (id, text) => { byId(id).textContent = text; };
@@ -498,26 +628,19 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   let input;
   let selectedChoice;
 
-  function normalizeName(name) {
-    return name.normalize("NFKC").trim().replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
-  }
   let bySpecies;
+  const speciesPicker = attachSpeciesPicker(byId("species"), () => Object.keys(data.species));
   function setSpeciesList(species) {
-    const options = Object.keys(species).map((name) => {
-      const option = document.createElement("option");
-      option.value = name;
-      return option;
-    });
-    bySpecies = new Map(Object.entries(species).map(([name, type]) => [normalizeName(name), type]));
-    byId("species-list").replaceChildren(...options);
+    bySpecies = new Map(Object.entries(species).map(([name, type]) => [pokemonSearchKey(name), type]));
+    speciesPicker.refresh();
   }
   setSpeciesList(data.species);
   byId("species").addEventListener("input", () => {
-    const speciesType = bySpecies.get(normalizeName(byId("species").value));
+    const speciesType = bySpecies.get(pokemonSearchKey(byId("species").value));
     if (speciesType !== undefined) byId("type").value = speciesType;
   });
   byId("type").addEventListener("change", () => {
-    const speciesType = bySpecies.get(normalizeName(byId("species").value));
+    const speciesType = bySpecies.get(pokemonSearchKey(byId("species").value));
     if (speciesType !== undefined && speciesType !== Number(byId("type").value)) byId("species").value = "";
   });
 
