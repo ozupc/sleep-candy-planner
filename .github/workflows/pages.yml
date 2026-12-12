@@ -3,7 +3,7 @@ name: Update species and publish
 on:
   push:
     branches: [main]
-    paths: [index.html, event.html, scripts/update_species.py, .github/workflows/pages.yml]
+    paths: [index.html, event.html, species-meta.json, scripts/update_species.py, scripts/update_species_metadata.py, .github/workflows/pages.yml]
   schedule:
     # 08:17 JST
     - cron: "17 23 * * *"
@@ -28,20 +28,23 @@ jobs:
       - name: Check for newly documented species
         if: github.event_name != 'push'
         run: python3 scripts/update_species.py
+      - name: Refresh type and family metadata
+        if: github.event_name != 'push'
+        run: python3 scripts/update_species_metadata.py || echo '::warning::Using the existing species type and family data'
       - name: Prepare site
         id: site
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if ! git diff --quiet -- index.html; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Pokémon Sleep species list' -- index.html
+          if ! git diff --quiet -- index.html species-meta.json; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Pokémon Sleep species list' -- index.html species-meta.json
             git push origin HEAD:main
           elif [ "$EVENT_NAME" = "schedule" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           mkdir pages
-          cp index.html event.html pages/
+          cp index.html event.html species-meta.json THIRD_PARTY_POKESLEEP_TOOL.txt pages/
           python3 scripts/update_species.py index.html --export pages/species.json
           echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
