@@ -136,6 +136,8 @@
   #sleep-planner .sp-crossing-ring { stroke: var(--sp-ink); stroke-width: 10; }
   #sleep-planner .sp-crossing-center { stroke: var(--sp-panel); stroke-width: 6; }
   #sleep-planner .sp-crossing-label { margin: 6px 0 9px; font-variant-numeric: tabular-nums; }
+  #sleep-planner .sp-chart { grid-template-columns: auto minmax(0, 1fr); }
+  #sleep-planner #axis-relative { text-align: right; color: var(--sp-muted); }
   #sleep-planner [hidden] { display: none !important; }
   @container (max-width: 590px) {
     #sleep-planner .sp-layout { gap: 12px; }
@@ -214,11 +216,12 @@
             <button type="button" data-choice="candy" aria-pressed="false">アメ最少</button>
             <button type="button" data-choice="reachable" aria-pressed="false" hidden>手持ちでの到達</button>
           </div>
-          <div class="sp-chart-legend" aria-hidden="true"><span>消費アメ（個）</span><span>ゆめのかけら</span></div>
+          <div class="sp-chart-legend" aria-hidden="true"><span>消費アメ</span><span>ゆめのかけら</span></div>
           <div class="sp-chart" role="img" id="chart">
-            <div class="sp-axis sp-axis-candy" id="axis-candy" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="sp-axis" id="axis-relative" aria-hidden="true"><span></span><span></span><span></span></div>
             <svg viewBox="0 0 400 105" preserveAspectRatio="none" aria-hidden="true">
               <path class="sp-gridline" d="M0 5H400 M0 52.5H400 M0 100H400"></path>
+              <path class="sp-guide" id="chart-baseline"></path>
               <path class="sp-guide" id="chart-guide"></path>
               <polyline class="sp-series-candy" id="line-candy"></polyline>
               <polyline class="sp-series-shards" id="line-shards"></polyline>
@@ -227,7 +230,6 @@
               <line class="sp-crossing-ring" id="crossing-ring"></line>
               <line class="sp-crossing-center" id="crossing-center"></line>
             </svg>
-            <div class="sp-axis sp-axis-shards" id="axis-shards" aria-hidden="true"><span></span><span></span><span></span></div>
           </div>
           <p class="sp-note sp-crossing-label" id="crossing-label"></p>
           <div class="sp-range">
@@ -240,7 +242,7 @@
     </div>
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
-      <p>指定した個数をブーストで使ってから通常強化します。均衡点は、グラフの交点に最も近い整数の配分です。交点がない場合は、2本の線の間隔が最も小さい配分を表示します。予算内で目標に届く場合は、その範囲から選びます。</p>
+      <p>指定した個数をブーストで使ってから通常強化します。グラフは均衡点で使うアメとかけらをそれぞれ100%とし、他の配分の消費を割合で表示します。予算内で目標に届く場合は、その範囲から均衡点を選びます。</p>
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
     </details>
     <noscript>計算にはJavaScriptを有効にしてください。</noscript>
@@ -296,19 +298,21 @@ function makePlanner(data) {
       if (!crossings.length) return Math.abs(gaps[plan.boosted]);
       return Math.min(...crossings.map((crossing) => Math.abs(plan.boosted - crossing)));
     }
-    const plan = candidates.reduce((a, b) => {
+    return candidates.reduce((a, b) => {
       const difference = distance(b) - distance(a);
       const tiebreaker = compareKeys(b, a, ["shards", "candy", "boosted"]);
       return difference < -1e-9 || (Math.abs(difference) <= 1e-9 && tiebreaker < 0) ? b : a;
     });
-    if (!crossings.length) return { plan, crossing: null };
-    const crossingX = crossings.reduce((a, b) =>
-      Math.abs(b - plan.boosted) < Math.abs(a - plan.boosted) ? b : a);
-    const left = Math.floor(crossingX);
-    const right = Math.ceil(crossingX);
-    const leftY = axes.candy.y(plans[left].candy);
-    const rightY = axes.candy.y(plans[right].candy);
-    return { plan, crossing: { x: crossingX, y: leftY + (rightY - leftY) * (crossingX - left) } };
+  }
+
+  function relativeChart(plans, balance) {
+    if (plans.length === 1) return null;
+    const percent = (key, value) => 100 * (value / balance[key]);
+    const axis = chartAxis(plans.flatMap((plan) => [percent("candy", plan.candy), percent("shards", plan.shards)]));
+    return {
+      low: axis.low, high: axis.high, balanceY: axis.y(100),
+      y: (key, value) => axis.y(percent(key, value)),
+    };
   }
 
   function levelFor(type, xp) {
@@ -400,9 +404,9 @@ function makePlanner(data) {
       candy: chartAxis(plans.map((plan) => plan.candy)),
       shards: chartAxis(plans.map((plan) => plan.shards)),
     };
-    const { plan: balance, crossing } = chartBalance(plans, candidates, axes);
+    const balance = chartBalance(plans, candidates, axes);
     return {
-      plans, axes, crossing, reachable, xpToNext,
+      plans, chart: relativeChart(plans, balance), reachable, xpToNext,
       choices: {
         shards: best(candidates, ["shards", "candy", "boosted"]),
         balance,
@@ -427,7 +431,6 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   const data = JSON.parse(byId("game-data").textContent);
   const planner = makePlanner(data);
   const format = new Intl.NumberFormat("ja-JP").format;
-  const formatCrossing = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 }).format;
   const signed = new Intl.NumberFormat("ja-JP", { signDisplay: "exceptZero" }).format;
   const integer = (field) => byId(field).valueAsNumber;
   const optional = (field, fallback) => byId(field).value === "" ? fallback : integer(field);
@@ -530,23 +533,20 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     if (!max) return;
     allocation.max = max;
     write("allocation-max", format(max) + " 個");
+    const { chart } = result;
+    [...byId("axis-relative").children].forEach((tick, index) => {
+      tick.textContent = format(chart.high - index * (chart.high - chart.low) / 2) + "%";
+    });
     for (const key of ["candy", "shards"]) {
-      const axis = result.axes[key];
-      [...byId("axis-" + key).children].forEach((tick, index) => {
-        tick.textContent = format(axis.high - index * (axis.high - axis.low) / 2);
-      });
-      const points = result.plans.map((plan, index) => x(index) + "," + axis.y(plan[key])).join(" ");
+      const points = result.plans.map((plan, index) => x(index) + "," + chart.y(key, plan[key])).join(" ");
       byId("line-" + key).setAttribute("points", points);
     }
-    const { crossing } = result;
-    for (const id of ["crossing-ring", "crossing-center"]) {
-      byId(id).style.visibility = crossing ? "visible" : "hidden";
-      if (crossing) positionDot(id, x(crossing.x), crossing.y);
-    }
-    const crossingText = crossing ? "交点 約" + formatCrossing(crossing.x) + "個" : "交点なし";
     const { balance } = result.choices;
-    const limited = crossing && balance.affordable && !result.plans[Math.round(crossing.x)].affordable;
-    const comparisonText = crossingText + " ／ 均衡点 " + format(balance.boosted) + "個" + (limited ? "（予算内）" : "");
+    byId("chart-baseline").setAttribute("d", "M0 " + chart.balanceY + "H400");
+    for (const id of ["crossing-ring", "crossing-center"]) {
+      positionDot(id, x(balance.boosted), chart.balanceY);
+    }
+    const comparisonText = "均衡点（ブースト " + format(balance.boosted) + "個）での消費を100%として表示";
     write("crossing-label", comparisonText);
     byId("chart").setAttribute("aria-label", comparisonText + "。ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
       format(result.fewestCandy.candy) + "個、かけら最少 " + format(result.fewestShards.shards) + "。");
@@ -559,7 +559,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const px = x(plan.boosted);
     byId("chart-guide").setAttribute("d", "M" + px + " 5V100");
     for (const key of ["candy", "shards"]) {
-      positionDot("dot-" + key, px, result.axes[key].y(plan[key]));
+      positionDot("dot-" + key, px, result.chart.y(key, plan[key]));
     }
   }
 
