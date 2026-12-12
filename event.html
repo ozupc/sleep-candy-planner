@@ -163,9 +163,13 @@
   #sleep-planner .ep-row-body { display:grid; gap:12px; }
   #sleep-planner .ep-exchange { padding-top:10px; border-top:1px solid var(--sp-line); }
   #sleep-planner .ep-exchange > label { margin-top:6px; }
+  #sleep-planner #refresh-status { margin:0 0 8px; }
   #sleep-planner .ep-actions { display:flex; flex-wrap:wrap; gap:6px; }
   #sleep-planner .ep-page button { min-height:36px; border:1px solid var(--sp-line); background:var(--sp-highlight); color:var(--sp-green); padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
   #sleep-planner .ep-page button:disabled { opacity:.55; cursor:default; }
+  #sleep-planner .ep-dialog { max-width:min(420px, calc(100% - 30px)); padding:16px; border:1px solid var(--sp-line); border-radius:12px; color:var(--sp-ink); background:var(--sp-panel); }
+  #sleep-planner .ep-dialog p { margin:7px 0 12px; overflow-wrap:anywhere; }
+  #sleep-planner .ep-dialog button { min-height:36px; border:1px solid var(--sp-line); border-radius:7px; padding:4px 10px; color:var(--sp-green); background:var(--sp-highlight); font:inherit; cursor:pointer; }
   #sleep-planner .ep-save-fields button { min-height:40px; }
   #sleep-planner .ep-totals { padding:16px 18px; }
   #sleep-planner .ep-total-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; }
@@ -206,7 +210,7 @@
           <label>プラン名 <input id="plan-name" type="text" maxlength="80" placeholder="2026 アメブースト"></label>
           <button type="button" id="save-plan">プランを保存</button>
           <label>保存したプラン <select id="saved-plans"></select></label>
-          <div class="ep-actions"><button type="button" id="open-plan">開く</button><button type="button" id="new-plan">新規</button></div>
+          <div class="ep-actions"><button type="button" id="open-plan">開く</button><button type="button" id="delete-plan">削除</button><button type="button" id="new-plan">新規</button></div>
         </div>
         <p id="save-status" class="sp-note" role="status" hidden></p>
       </section>
@@ -220,7 +224,8 @@
         <p id="event-status" role="status" hidden></p>
       </section>
       <section aria-labelledby="pokemon-title">
-        <div class="ep-heading"><h2 id="pokemon-title">育てるポケモン</h2><button id="add-pokemon" type="button">＋ ポケモンを追加</button></div>
+        <div class="ep-heading"><h2 id="pokemon-title">育てるポケモン</h2><div class="ep-actions"><button id="refresh-species" type="button">一覧を更新</button><button id="add-pokemon" type="button">＋ ポケモンを追加</button></div></div>
+        <p id="refresh-status" class="sp-note" role="status" hidden></p>
         <datalist id="event-species"></datalist>
         <div id="pokemon-list" class="ep-list"></div>
       </section>
@@ -236,6 +241,11 @@
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wiki.pokesleep.com/ja/candy">アメの換算</a> · <a href="https://github.com/nitoyon/pokesleep-tool">種族・姿のデータ</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">アメブースト</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a></p>
     </details>
   </div>
+  <dialog id="plan-confirm" class="ep-dialog" aria-labelledby="plan-confirm-title">
+    <h2 id="plan-confirm-title"></h2>
+    <p id="plan-confirm-message"></p>
+    <div class="ep-actions"><button type="button" id="plan-confirm-cancel" autofocus>キャンセル</button><button type="button" id="plan-confirm-action"></button></div>
+  </dialog>
 </main>
 <template id="pokemon-template">
   <details class="sp-settings ep-pokemon" open>
@@ -253,7 +263,7 @@
       <section class="ep-exchange">
         <h3>交換に使うアメ</h3>
         <p class="sp-note" data-exchange-info hidden></p>
-        <label data-form-picker hidden>交換する姿（所持している姿） <select data-field="exchangeForm"></select></label>
+        <label data-type-picker hidden>別のタイプを追加（対応する姿を所持） <select data-add-type></select></label>
         <div class="ep-fields" data-exchange-manual>
         <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
         <label>対象のタイプ <select data-field="element"></select></label>
@@ -265,7 +275,7 @@
   </details>
 </template>
 <script id="game-data" type="application/json">
-{"growth":[[0,0,0,0],[54,81,97,119],[71,107,128,156],[108,162,194,238],[128,192,231,282],[164,246,295,361],[202,303,364,444],[244,366,439,537],[274,411,493,603],[315,472,567,693],[345,518,621,759],[376,564,677,827],[407,610,732,895],[419,629,755,922],[429,643,772,944],[440,660,792,968],[454,681,817,999],[469,704,844,1032],[483,724,870,1063],[497,746,894,1093],[515,772,927,1133],[537,806,967,1181],[558,837,1004,1228],[579,868,1042,1274],[600,900,1080,1320],[622,933,1120,1368],[643,965,1157,1415],[665,997,1197,1463],[686,1029,1235,1509],[708,1062,1275,1558],[729,1094,1312,1604],[748,1122,1346,1646],[766,1149,1379,1685],[785,1177,1413,1727],[803,1205,1445,1767],[821,1231,1478,1806],[839,1259,1510,1846],[857,1285,1543,1885],[875,1313,1575,1925],[893,1339,1607,1965],[910,1365,1638,2002],[928,1392,1671,2042],[945,1418,1701,2079],[963,1444,1733,2119],[980,1470,1764,2156],[997,1496,1795,2193],[1015,1522,1827,2233],[1032,1548,1857,2270],[1049,1574,1889,2308],[1066,1599,1918,2345],[1362,2042,2451,2996],[1562,2344,2813,3436],[1747,2620,3145,3843],[1946,2919,3501,4281],[2195,3293,3952,4829],[2279,3419,4102,5014],[2404,3606,4327,5289],[2533,3800,4559,5573],[2666,3999,4799,5865],[2806,4209,5051,6173],[2865,4298,5157,6303],[2922,4383,5260,6428],[2977,4466,5359,6549],[3029,4544,5452,6664],[3077,4616,5539,6769],[3095,4642,5571,6809],[3116,4674,5609,6855],[3144,4716,5659,6971],[3189,4784,5741,7015],[3255,4882,5859,7161]],"cost":[14,18,22,27,30,34,39,44,48,50,52,53,56,59,62,66,68,71,74,78,81,85,88,92,95,100,105,111,117,122,126,130,136,143,151,160,167,174,184,192,201,211,221,227,236,250,264,279,295,309,323,338,356,372,391,437,486,538,593,651,698,750,804,866,932,1004,1084,1173,1272],"species":{"アゴジムシ":0,"アチゲータ":0,"アチャモ":0,"アブソル":0,"アブリボン":0,"アブリー":0,"アリゲイツ":0,"アルクジラ":0,"アーボ":0,"アーボック":0,"イシズマイ":0,"イシツブテ":0,"イワパレス":0,"イワーク":0,"イーブイ":0,"イーブイ(ハロウィン)":0,"イーブイ(ホリデー)":0,"ウインディ":0,"ウインディ(ヒスイ)":0,"ウェルカモ":0,"ウェーニバル":0,"ウォーグル":0,"ウソッキー":0,"ウソハチ":0,"ウッウ":0,"ウツドン":0,"ウツボット":0,"ウパー":0,"ウパー(パルデア)":0,"エルフーン":0,"エルレイド":0,"エレズン":0,"エンテイ":2,"エンペルト":0,"エーフィ":0,"オコリザル":0,"オンバット":0,"オンバーン":0,"オーダイル":0,"カイリュー":1,"カイロス":0,"カゲボウズ":0,"カヌチャン":0,"カメックス":0,"カメール":0,"カモネギ":0,"カラカラ":0,"ガチゴラス":0,"ガラガラ":0,"ガルーラ":0,"ガーディ":0,"ガーディ(ヒスイ)":0,"キテルグマ":0,"キモリ":0,"キャタピー":0,"キュウコン":0,"キュウコン(アローラ)":0,"キュワワー":0,"キルリア":0,"クチート":0,"クレセリア":2,"クワガノン":0,"クワッス":0,"グレイシア":0,"グレッグル":0,"ケッキング":0,"ゲンガー":0,"コイル":0,"ココドラ":0,"コダック":0,"コドラ":0,"コモルー":1,"コラッタ":0,"コリンク":0,"ゴウカザル":0,"ゴクリン":0,"ゴルダック":0,"ゴローニャ":0,"ゴローン":0,"ゴース":0,"ゴースト":0,"サナギラス":1,"サンダース":0,"サンド":0,"サンドパン":0,"サーナイト":0,"シャワーズ":0,"ジジーロン":0,"ジバコイル":0,"ジュカイン":0,"ジュプトル":0,"ジュペッタ":0,"スイクン":2,"ストリンダー(ハイ)":0,"ストリンダー(ロー)":0,"ゼニガメ":0,"ソーナノ":0,"ソーナンス":0,"タツベイ":1,"タマゲタケ":0,"タマザラシ":0,"タマザラシ(ホリデー)":0,"ダグトリオ":0,"ダークライ":3,"チコリータ":0,"チゴラス":0,"チルタリス":0,"チルット":0,"ツボツボ":0,"ディグダ":0,"デカヌチャン":0,"デデンネ":0,"デリバード":0,"デルビル":0,"デンヂムシ":0,"デンリュウ":0,"トゲキッス":0,"トゲチック":0,"トゲデマル":0,"トゲピー":0,"トドグラー":0,"トドゼルガ":0,"トランセル":0,"ドオー":0,"ドクロッグ":0,"ドダイトス":0,"ドンカラス":0,"ドードリオ":0,"ドードー":0,"ナエトル":0,"ナカヌチャン":0,"ナックラー":0,"ナマケロ":0,"ニャオハ":0,"ニャローテ":0,"ニャース":0,"ニューラ":0,"ニンフィア":0,"ヌイコグマ":0,"ヌオー":0,"ヌマクロー":0,"ネイティ":0,"ネイティオ":0,"ハガネール":0,"ハクリュー":1,"ハピナス":0,"ハヤシガメ":0,"ハルクジラ":0,"バクフーン":0,"バケッチャ(おおだま)":0,"バケッチャ(こだま)":0,"バケッチャ(ちゅうだま)":0,"バケッチャ(ギガだま)":0,"バシャーモ":0,"バタフリー":0,"バリヤード":0,"バンギラス":1,"パモ":0,"パモット":0,"パンプジン(おおだま)":0,"パンプジン(こだま)":0,"パンプジン(ちゅうだま)":0,"パンプジン(ギガだま)":0,"パーモット":0,"ヒコザル":0,"ヒトカゲ":0,"ヒノアラシ":0,"ビブラーバ":0,"ピィ":0,"ピカチュウ":0,"ピカチュウ(キャプテン)":0,"ピカチュウ(ハロウィン)":0,"ピカチュウ(ホリデー)":0,"ピクシー":0,"ピチュー":0,"ピッピ":0,"ピンプク":0,"フシギソウ":0,"フシギダネ":0,"フシギバナ":0,"フライゴン":0,"フワライド":0,"フワンテ":0,"ブラッキー":0,"ブースター":0,"プクリン":0,"ププリン":0,"プラスル":0,"プリン":0,"ヘラクロス":0,"ヘルガー":0,"ベイリーフ":0,"ペルシアン":0,"ホゲータ":0,"ボスゴドラ":0,"ボーマンダ":1,"ポッタイシ":0,"ポッチャマ":0,"マイナン":0,"マグマラシ":0,"マスカーニャ":0,"マダツボミ":0,"マニューラ":0,"マネネ":0,"マルノーム":0,"マンキー":0,"ミカルゲ":0,"ミズゴロウ":0,"ミニリュウ":1,"ミミッキュ":0,"ミュウ":3,"ミュウツー":2,"ムウマ":0,"ムウマージ":0,"ムシャーナ":0,"ムンナ":0,"メガニウム":0,"メタモン":0,"メリープ":0,"モウカザル":0,"モココ":0,"モスノウ":0,"モロバレル":0,"モンメン":0,"ヤドキング":0,"ヤドラン":0,"ヤドン":0,"ヤミカラス":0,"ヤミラミ":0,"ヤルキモノ":0,"ユキカブリ":0,"ユキノオー":0,"ユキハミ":0,"ヨーギラス":1,"ライコウ":2,"ライチュウ":0,"ラウドボーン":0,"ラグラージ":0,"ラッキー":0,"ラッタ":0,"ラティアス":2,"ラティオス":2,"ラルトス":0,"リオル":0,"リザード":0,"リザードン":0,"リーフィア":0,"ルカリオ":0,"ルクシオ":0,"ルチャブル":0,"レアコイル":0,"レントラー":0,"ロコン":0,"ロコン(アローラ)":0,"ワカシャモ":0,"ワシボン":0,"ワニノコ":0}}
+{"growth":[[0,0,0,0],[54,81,97,119],[71,107,128,156],[108,162,194,238],[128,192,231,282],[164,246,295,361],[202,303,364,444],[244,366,439,537],[274,411,493,603],[315,472,567,693],[345,518,621,759],[376,564,677,827],[407,610,732,895],[419,629,755,922],[429,643,772,944],[440,660,792,968],[454,681,817,999],[469,704,844,1032],[483,724,870,1063],[497,746,894,1093],[515,772,927,1133],[537,806,967,1181],[558,837,1004,1228],[579,868,1042,1274],[600,900,1080,1320],[622,933,1120,1368],[643,965,1157,1415],[665,997,1197,1463],[686,1029,1235,1509],[708,1062,1275,1558],[729,1094,1312,1604],[748,1122,1346,1646],[766,1149,1379,1685],[785,1177,1413,1727],[803,1205,1445,1767],[821,1231,1478,1806],[839,1259,1510,1846],[857,1285,1543,1885],[875,1313,1575,1925],[893,1339,1607,1965],[910,1365,1638,2002],[928,1392,1671,2042],[945,1418,1701,2079],[963,1444,1733,2119],[980,1470,1764,2156],[997,1496,1795,2193],[1015,1522,1827,2233],[1032,1548,1857,2270],[1049,1574,1889,2308],[1066,1599,1918,2345],[1362,2042,2451,2996],[1562,2344,2813,3436],[1747,2620,3145,3843],[1946,2919,3501,4281],[2195,3293,3952,4829],[2279,3419,4102,5014],[2404,3606,4327,5289],[2533,3800,4559,5573],[2666,3999,4799,5865],[2806,4209,5051,6173],[2865,4298,5157,6303],[2922,4383,5260,6428],[2977,4466,5359,6549],[3029,4544,5452,6664],[3077,4616,5539,6769],[3095,4642,5571,6809],[3116,4674,5609,6855],[3144,4716,5659,6971],[3189,4784,5741,7015],[3255,4882,5859,7161]],"cost":[14,18,22,27,30,34,39,44,48,50,52,53,56,59,62,66,68,71,74,78,81,85,88,92,95,100,105,111,117,122,126,130,136,143,151,160,167,174,184,192,201,211,221,227,236,250,264,279,295,309,323,338,356,372,391,437,486,538,593,651,698,750,804,866,932,1004,1084,1173,1272],"species":{"フシギダネ":0,"フシギソウ":0,"フシギバナ":0,"ヒトカゲ":0,"リザード":0,"リザードン":0,"ゼニガメ":0,"カメール":0,"カメックス":0,"キャタピー":0,"トランセル":0,"バタフリー":0,"コラッタ":0,"ラッタ":0,"アーボ":0,"アーボック":0,"ピカチュウ":0,"ピカチュウ(キャプテン)":0,"ピカチュウ(ハロウィン)":0,"ピカチュウ(ホリデー)":0,"ライチュウ":0,"サンド":0,"サンドパン":0,"ピッピ":0,"ピクシー":0,"ロコン":0,"ロコン(アローラ)":0,"キュウコン":0,"キュウコン(アローラ)":0,"プリン":0,"プクリン":0,"ディグダ":0,"ダグトリオ":0,"ニャース":0,"ペルシアン":0,"コダック":0,"ゴルダック":0,"マンキー":0,"オコリザル":0,"ガーディ":0,"ガーディ(ヒスイ)":0,"ウインディ":0,"ウインディ(ヒスイ)":0,"マダツボミ":0,"ウツドン":0,"ウツボット":0,"イシツブテ":0,"ゴローン":0,"ゴローニャ":0,"ヤドン":0,"ヤドラン":0,"コイル":0,"レアコイル":0,"カモネギ":0,"ドードー":0,"ドードリオ":0,"ゴース":0,"ゴースト":0,"ゲンガー":0,"イワーク":0,"カラカラ":0,"ガラガラ":0,"ラッキー":0,"ガルーラ":0,"バリヤード":0,"カイロス":0,"メタモン":0,"イーブイ":0,"イーブイ(ハロウィン)":0,"イーブイ(ホリデー)":0,"シャワーズ":0,"サンダース":0,"ブースター":0,"ミニリュウ":1,"ハクリュー":1,"カイリュー":1,"ミュウツー":2,"ミュウ":3,"チコリータ":0,"ベイリーフ":0,"メガニウム":0,"ヒノアラシ":0,"マグマラシ":0,"バクフーン":0,"ワニノコ":0,"アリゲイツ":0,"オーダイル":0,"ピチュー":0,"ピィ":0,"ププリン":0,"トゲピー":0,"トゲチック":0,"ネイティ":0,"ネイティオ":0,"メリープ":0,"モココ":0,"デンリュウ":0,"ウソッキー":0,"ウパー":0,"ウパー(パルデア)":0,"ヌオー":0,"エーフィ":0,"ブラッキー":0,"ヤミカラス":0,"ヤドキング":0,"ムウマ":0,"ソーナンス":0,"ハガネール":0,"ツボツボ":0,"ヘラクロス":0,"ニューラ":0,"デリバード":0,"デルビル":0,"ヘルガー":0,"ハピナス":0,"ライコウ":2,"エンテイ":2,"スイクン":2,"ヨーギラス":1,"サナギラス":1,"バンギラス":1,"キモリ":0,"ジュプトル":0,"ジュカイン":0,"アチャモ":0,"ワカシャモ":0,"バシャーモ":0,"ミズゴロウ":0,"ヌマクロー":0,"ラグラージ":0,"ラルトス":0,"キルリア":0,"サーナイト":0,"ナマケロ":0,"ヤルキモノ":0,"ケッキング":0,"ヤミラミ":0,"クチート":0,"ココドラ":0,"コドラ":0,"ボスゴドラ":0,"プラスル":0,"マイナン":0,"ゴクリン":0,"マルノーム":0,"ナックラー":0,"ビブラーバ":0,"フライゴン":0,"チルット":0,"チルタリス":0,"カゲボウズ":0,"ジュペッタ":0,"アブソル":0,"ソーナノ":0,"タマザラシ":0,"タマザラシ(ホリデー)":0,"トドグラー":0,"トドゼルガ":0,"タツベイ":1,"コモルー":1,"ボーマンダ":1,"ラティアス":2,"ラティオス":2,"ナエトル":0,"ハヤシガメ":0,"ドダイトス":0,"ヒコザル":0,"モウカザル":0,"ゴウカザル":0,"ポッチャマ":0,"ポッタイシ":0,"エンペルト":0,"コリンク":0,"ルクシオ":0,"レントラー":0,"フワンテ":0,"フワライド":0,"ムウマージ":0,"ドンカラス":0,"ウソハチ":0,"マネネ":0,"ピンプク":0,"ミカルゲ":0,"リオル":0,"ルカリオ":0,"グレッグル":0,"ドクロッグ":0,"ユキカブリ":0,"ユキノオー":0,"マニューラ":0,"ジバコイル":0,"トゲキッス":0,"リーフィア":0,"グレイシア":0,"エルレイド":0,"クレセリア":2,"ダークライ":3,"ムンナ":0,"ムシャーナ":0,"モンメン":0,"エルフーン":0,"イシズマイ":0,"イワパレス":0,"タマゲタケ":0,"モロバレル":0,"ワシボン":0,"ウォーグル":0,"チゴラス":0,"ガチゴラス":0,"ニンフィア":0,"ルチャブル":0,"デデンネ":0,"バケッチャ(おおだま)":0,"バケッチャ(こだま)":0,"バケッチャ(ちゅうだま)":0,"バケッチャ(ギガだま)":0,"パンプジン(おおだま)":0,"パンプジン(こだま)":0,"パンプジン(ちゅうだま)":0,"パンプジン(ギガだま)":0,"オンバット":0,"オンバーン":0,"アゴジムシ":0,"デンヂムシ":0,"クワガノン":0,"アブリー":0,"アブリボン":0,"ヌイコグマ":0,"キテルグマ":0,"キュワワー":0,"トゲデマル":0,"ミミッキュ":0,"ジジーロン":0,"ウッウ":0,"エレズン":0,"ストリンダー(ハイ)":0,"ストリンダー(ロー)":0,"ユキハミ":0,"モスノウ":0,"ニャオハ":0,"ニャローテ":0,"マスカーニャ":0,"ホゲータ":0,"アチゲータ":0,"ラウドボーン":0,"クワッス":0,"ウェルカモ":0,"ウェーニバル":0,"パモ":0,"パモット":0,"パーモット":0,"カヌチャン":0,"ナカヌチャン":0,"デカヌチャン":0,"アルクジラ":0,"ハルクジラ":0,"ドオー":0},"speciesDex":{"アゴジムシ":736,"アチゲータ":910,"アチャモ":255,"アブソル":359,"アブリボン":743,"アブリー":742,"アリゲイツ":159,"アルクジラ":974,"アーボ":23,"アーボック":24,"イシズマイ":557,"イシツブテ":74,"イワパレス":558,"イワーク":95,"イーブイ":133,"イーブイ(ハロウィン)":133,"イーブイ(ホリデー)":133,"ウインディ":59,"ウインディ(ヒスイ)":59,"ウェルカモ":913,"ウェーニバル":914,"ウォーグル":628,"ウソッキー":185,"ウソハチ":438,"ウッウ":845,"ウツドン":70,"ウツボット":71,"ウパー":194,"ウパー(パルデア)":194,"エルフーン":547,"エルレイド":475,"エレズン":848,"エンテイ":244,"エンペルト":395,"エーフィ":196,"オコリザル":57,"オンバット":714,"オンバーン":715,"オーダイル":160,"カイリュー":149,"カイロス":127,"カゲボウズ":353,"カヌチャン":957,"カメックス":9,"カメール":8,"カモネギ":83,"カラカラ":104,"ガチゴラス":697,"ガラガラ":105,"ガルーラ":115,"ガーディ":58,"ガーディ(ヒスイ)":58,"キテルグマ":760,"キモリ":252,"キャタピー":10,"キュウコン":38,"キュウコン(アローラ)":38,"キュワワー":764,"キルリア":281,"クチート":303,"クレセリア":488,"クワガノン":738,"クワッス":912,"グレイシア":471,"グレッグル":453,"ケッキング":289,"ゲンガー":94,"コイル":81,"ココドラ":304,"コダック":54,"コドラ":305,"コモルー":372,"コラッタ":19,"コリンク":403,"ゴウカザル":392,"ゴクリン":316,"ゴルダック":55,"ゴローニャ":76,"ゴローン":75,"ゴース":92,"ゴースト":93,"サナギラス":247,"サンダース":135,"サンド":27,"サンドパン":28,"サーナイト":282,"シャワーズ":134,"ジジーロン":780,"ジバコイル":462,"ジュカイン":254,"ジュプトル":253,"ジュペッタ":354,"スイクン":245,"ストリンダー(ハイ)":849,"ストリンダー(ロー)":849,"ゼニガメ":7,"ソーナノ":360,"ソーナンス":202,"タツベイ":371,"タマゲタケ":590,"タマザラシ":363,"タマザラシ(ホリデー)":363,"ダグトリオ":51,"ダークライ":491,"チコリータ":152,"チゴラス":696,"チルタリス":334,"チルット":333,"ツボツボ":213,"ディグダ":50,"デカヌチャン":959,"デデンネ":702,"デリバード":225,"デルビル":228,"デンヂムシ":737,"デンリュウ":181,"トゲキッス":468,"トゲチック":176,"トゲデマル":777,"トゲピー":175,"トドグラー":364,"トドゼルガ":365,"トランセル":11,"ドオー":980,"ドクロッグ":454,"ドダイトス":389,"ドンカラス":430,"ドードリオ":85,"ドードー":84,"ナエトル":387,"ナカヌチャン":958,"ナックラー":328,"ナマケロ":287,"ニャオハ":906,"ニャローテ":907,"ニャース":52,"ニューラ":215,"ニンフィア":700,"ヌイコグマ":759,"ヌオー":195,"ヌマクロー":259,"ネイティ":177,"ネイティオ":178,"ハガネール":208,"ハクリュー":148,"ハピナス":242,"ハヤシガメ":388,"ハルクジラ":975,"バクフーン":157,"バケッチャ(おおだま)":710,"バケッチャ(こだま)":710,"バケッチャ(ちゅうだま)":710,"バケッチャ(ギガだま)":710,"バシャーモ":257,"バタフリー":12,"バリヤード":122,"バンギラス":248,"パモ":921,"パモット":922,"パンプジン(おおだま)":711,"パンプジン(こだま)":711,"パンプジン(ちゅうだま)":711,"パンプジン(ギガだま)":711,"パーモット":923,"ヒコザル":390,"ヒトカゲ":4,"ヒノアラシ":155,"ビブラーバ":329,"ピィ":173,"ピカチュウ":25,"ピカチュウ(キャプテン)":25,"ピカチュウ(ハロウィン)":25,"ピカチュウ(ホリデー)":25,"ピクシー":36,"ピチュー":172,"ピッピ":35,"ピンプク":440,"フシギソウ":2,"フシギダネ":1,"フシギバナ":3,"フライゴン":330,"フワライド":426,"フワンテ":425,"ブラッキー":197,"ブースター":136,"プクリン":40,"ププリン":174,"プラスル":311,"プリン":39,"ヘラクロス":214,"ヘルガー":229,"ベイリーフ":153,"ペルシアン":53,"ホゲータ":909,"ボスゴドラ":306,"ボーマンダ":373,"ポッタイシ":394,"ポッチャマ":393,"マイナン":312,"マグマラシ":156,"マスカーニャ":908,"マダツボミ":69,"マニューラ":461,"マネネ":439,"マルノーム":317,"マンキー":56,"ミカルゲ":442,"ミズゴロウ":258,"ミニリュウ":147,"ミミッキュ":778,"ミュウ":151,"ミュウツー":150,"ムウマ":200,"ムウマージ":429,"ムシャーナ":518,"ムンナ":517,"メガニウム":154,"メタモン":132,"メリープ":179,"モウカザル":391,"モココ":180,"モスノウ":873,"モロバレル":591,"モンメン":546,"ヤドキング":199,"ヤドラン":80,"ヤドン":79,"ヤミカラス":198,"ヤミラミ":302,"ヤルキモノ":288,"ユキカブリ":459,"ユキノオー":460,"ユキハミ":872,"ヨーギラス":246,"ライコウ":243,"ライチュウ":26,"ラウドボーン":911,"ラグラージ":260,"ラッキー":113,"ラッタ":20,"ラティアス":380,"ラティオス":381,"ラルトス":280,"リオル":447,"リザード":5,"リザードン":6,"リーフィア":470,"ルカリオ":448,"ルクシオ":404,"ルチャブル":701,"レアコイル":82,"レントラー":405,"ロコン":37,"ロコン(アローラ)":37,"ワカシャモ":256,"ワシボン":627,"ワニノコ":158}}
 </script>
 <script id="species-meta" type="application/json">
 {"アゴジムシ":{"element":"むし","family":"アゴジムシ","name":"アゴジムシ"},"アチゲータ":{"element":"ほのお","family":"ホゲータ","name":"アチゲータ"},"アチャモ":{"element":"ほのお","family":"アチャモ","name":"アチャモ"},"アブソル":{"element":"あく","family":"アブソル","name":"アブソル"},"アブリボン":{"element":"フェアリー","family":"アブリー","name":"アブリボン"},"アブリー":{"element":"フェアリー","family":"アブリー","name":"アブリー"},"アリゲイツ":{"element":"みず","family":"ワニノコ","name":"アリゲイツ"},"アルクジラ":{"element":"こおり","family":"アルクジラ","name":"アルクジラ"},"アーボ":{"element":"どく","family":"アーボ","name":"アーボ"},"アーボック":{"element":"どく","family":"アーボ","name":"アーボック"},"イシズマイ":{"element":"むし","family":"イシズマイ","name":"イシズマイ"},"イシツブテ":{"element":"いわ","family":"イシツブテ","name":"イシツブテ"},"イワパレス":{"element":"むし","family":"イシズマイ","name":"イワパレス"},"イワーク":{"element":"いわ","family":"イワーク","name":"イワーク"},"イーブイ":{"element":"ノーマル","family":"イーブイ","name":"イーブイ"},"イーブイ(ハロウィン)":{"element":"ノーマル","family":"イーブイ","name":"イーブイ(ハロウィン)"},"イーブイ(ホリデー)":{"element":"ノーマル","family":"イーブイ","name":"イーブイ(ホリデー)"},"ウインディ":{"element":"ほのお","family":"ガーディ","name":"ウインディ"},"ウインディ(ヒスイ)":{"element":"いわ","family":"ガーディ","name":"ウインディ(ヒスイ)"},"ウェルカモ":{"element":"みず","family":"クワッス","name":"ウェルカモ"},"ウェーニバル":{"element":"かくとう","family":"クワッス","name":"ウェーニバル"},"ウォーグル":{"element":"ひこう","family":"ワシボン","name":"ウォーグル"},"ウソッキー":{"element":"いわ","family":"ウソッキー","name":"ウソッキー"},"ウソハチ":{"element":"いわ","family":"ウソッキー","name":"ウソハチ"},"ウッウ":{"element":"ひこう","family":"ウッウ","name":"ウッウ"},"ウツドン":{"element":"くさ","family":"マダツボミ","name":"ウツドン"},"ウツボット":{"element":"くさ","family":"マダツボミ","name":"ウツボット"},"ウパー":{"element":"みず","family":"ウパー","name":"ウパー"},"ウパー(パルデア)":{"element":"どく","family":"ウパー","name":"ウパー(パルデア)"},"エルフーン":{"element":"フェアリー","family":"モンメン","name":"エルフーン"},"エルレイド":{"element":"かくとう","family":"ラルトス","name":"エルレイド"},"エレズン":{"element":"どく","family":"エレズン","name":"エレズン"},"エンテイ":{"element":"ほのお","family":"エンテイ","name":"エンテイ"},"エンペルト":{"element":"はがね","family":"ポッチャマ","name":"エンペルト"},"エーフィ":{"element":"エスパー","family":"イーブイ","name":"エーフィ"},"オコリザル":{"element":"かくとう","family":"マンキー","name":"オコリザル"},"オンバット":{"element":"ドラゴン","family":"オンバット","name":"オンバット"},"オンバーン":{"element":"ドラゴン","family":"オンバット","name":"オンバーン"},"オーダイル":{"element":"みず","family":"ワニノコ","name":"オーダイル"},"カイリュー":{"element":"ドラゴン","family":"ミニリュウ","name":"カイリュー"},"カイロス":{"element":"むし","family":"カイロス","name":"カイロス"},"カゲボウズ":{"element":"ゴースト","family":"カゲボウズ","name":"カゲボウズ"},"カヌチャン":{"element":"フェアリー","family":"カヌチャン","name":"カヌチャン"},"カメックス":{"element":"みず","family":"ゼニガメ","name":"カメックス"},"カメール":{"element":"みず","family":"ゼニガメ","name":"カメール"},"カモネギ":{"element":"ひこう","family":"カモネギ","name":"カモネギ"},"カラカラ":{"element":"じめん","family":"カラカラ","name":"カラカラ"},"ガチゴラス":{"element":"いわ","family":"チゴラス","name":"ガチゴラス"},"ガラガラ":{"element":"じめん","family":"カラカラ","name":"ガラガラ"},"ガルーラ":{"element":"ノーマル","family":"ガルーラ","name":"ガルーラ"},"ガーディ":{"element":"ほのお","family":"ガーディ","name":"ガーディ"},"ガーディ(ヒスイ)":{"element":"いわ","family":"ガーディ","name":"ガーディ(ヒスイ)"},"キテルグマ":{"element":"かくとう","family":"ヌイコグマ","name":"キテルグマ"},"キモリ":{"element":"くさ","family":"キモリ","name":"キモリ"},"キャタピー":{"element":"むし","family":"キャタピー","name":"キャタピー"},"キュウコン":{"element":"ほのお","family":"ロコン","name":"キュウコン"},"キュウコン(アローラ)":{"element":"こおり","family":"ロコン","name":"キュウコン(アローラ)"},"キュワワー":{"element":"フェアリー","family":"キュワワー","name":"キュワワー"},"キルリア":{"element":"エスパー","family":"ラルトス","name":"キルリア"},"クチート":{"element":"はがね","family":"クチート","name":"クチート"},"クレセリア":{"element":"エスパー","family":"クレセリア","name":"クレセリア"},"クワガノン":{"element":"むし","family":"アゴジムシ","name":"クワガノン"},"クワッス":{"element":"みず","family":"クワッス","name":"クワッス"},"グレイシア":{"element":"こおり","family":"イーブイ","name":"グレイシア"},"グレッグル":{"element":"どく","family":"グレッグル","name":"グレッグル"},"ケッキング":{"element":"ノーマル","family":"ナマケロ","name":"ケッキング"},"ゲンガー":{"element":"ゴースト","family":"ゴース","name":"ゲンガー"},"コイル":{"element":"はがね","family":"コイル","name":"コイル"},"ココドラ":{"element":"はがね","family":"ココドラ","name":"ココドラ"},"コダック":{"element":"みず","family":"コダック","name":"コダック"},"コドラ":{"element":"はがね","family":"ココドラ","name":"コドラ"},"コモルー":{"element":"ドラゴン","family":"タツベイ","name":"コモルー"},"コラッタ":{"element":"ノーマル","family":"コラッタ","name":"コラッタ"},"コリンク":{"element":"でんき","family":"コリンク","name":"コリンク"},"ゴウカザル":{"element":"かくとう","family":"ヒコザル","name":"ゴウカザル"},"ゴクリン":{"element":"どく","family":"ゴクリン","name":"ゴクリン"},"ゴルダック":{"element":"みず","family":"コダック","name":"ゴルダック"},"ゴローニャ":{"element":"いわ","family":"イシツブテ","name":"ゴローニャ"},"ゴローン":{"element":"いわ","family":"イシツブテ","name":"ゴローン"},"ゴース":{"element":"ゴースト","family":"ゴース","name":"ゴース"},"ゴースト":{"element":"ゴースト","family":"ゴース","name":"ゴースト"},"サナギラス":{"element":"いわ","family":"ヨーギラス","name":"サナギラス"},"サンダース":{"element":"でんき","family":"イーブイ","name":"サンダース"},"サンド":{"element":"じめん","family":"サンド","name":"サンド"},"サンドパン":{"element":"じめん","family":"サンド","name":"サンドパン"},"サーナイト":{"element":"エスパー","family":"ラルトス","name":"サーナイト"},"シャワーズ":{"element":"みず","family":"イーブイ","name":"シャワーズ"},"ジジーロン":{"element":"ドラゴン","family":"ジジーロン","name":"ジジーロン"},"ジバコイル":{"element":"はがね","family":"コイル","name":"ジバコイル"},"ジュカイン":{"element":"くさ","family":"キモリ","name":"ジュカイン"},"ジュプトル":{"element":"くさ","family":"キモリ","name":"ジュプトル"},"ジュペッタ":{"element":"ゴースト","family":"カゲボウズ","name":"ジュペッタ"},"スイクン":{"element":"みず","family":"スイクン","name":"スイクン"},"ストリンダー(ハイ)":{"element":"どく","family":"エレズン","name":"ストリンダー(ハイ)"},"ストリンダー(ロー)":{"element":"どく","family":"エレズン","name":"ストリンダー(ロー)"},"ゼニガメ":{"element":"みず","family":"ゼニガメ","name":"ゼニガメ"},"ソーナノ":{"element":"エスパー","family":"ソーナンス","name":"ソーナノ"},"ソーナンス":{"element":"エスパー","family":"ソーナンス","name":"ソーナンス"},"タツベイ":{"element":"ドラゴン","family":"タツベイ","name":"タツベイ"},"タマゲタケ":{"element":"どく","family":"タマゲタケ","name":"タマゲタケ"},"タマザラシ":{"element":"こおり","family":"タマザラシ","name":"タマザラシ"},"タマザラシ(ホリデー)":{"element":"こおり","family":"タマザラシ","name":"タマザラシ(ホリデー)"},"ダグトリオ":{"element":"じめん","family":"ディグダ","name":"ダグトリオ"},"ダークライ":{"element":"あく","family":"ダークライ","name":"ダークライ"},"チコリータ":{"element":"くさ","family":"チコリータ","name":"チコリータ"},"チゴラス":{"element":"いわ","family":"チゴラス","name":"チゴラス"},"チルタリス":{"element":"ドラゴン","family":"チルット","name":"チルタリス"},"チルット":{"element":"ひこう","family":"チルット","name":"チルット"},"ツボツボ":{"element":"むし","family":"ツボツボ","name":"ツボツボ"},"ディグダ":{"element":"じめん","family":"ディグダ","name":"ディグダ"},"デカヌチャン":{"element":"フェアリー","family":"カヌチャン","name":"デカヌチャン"},"デデンネ":{"element":"でんき","family":"デデンネ","name":"デデンネ"},"デリバード":{"element":"ひこう","family":"デリバード","name":"デリバード"},"デルビル":{"element":"あく","family":"デルビル","name":"デルビル"},"デンヂムシ":{"element":"むし","family":"アゴジムシ","name":"デンヂムシ"},"デンリュウ":{"element":"でんき","family":"メリープ","name":"デンリュウ"},"トゲキッス":{"element":"フェアリー","family":"トゲピー","name":"トゲキッス"},"トゲチック":{"element":"フェアリー","family":"トゲピー","name":"トゲチック"},"トゲデマル":{"element":"はがね","family":"トゲデマル","name":"トゲデマル"},"トゲピー":{"element":"フェアリー","family":"トゲピー","name":"トゲピー"},"トドグラー":{"element":"こおり","family":"タマザラシ","name":"トドグラー"},"トドゼルガ":{"element":"こおり","family":"タマザラシ","name":"トドゼルガ"},"トランセル":{"element":"むし","family":"キャタピー","name":"トランセル"},"ドオー":{"element":"どく","family":"ウパー","name":"ドオー"},"ドクロッグ":{"element":"どく","family":"グレッグル","name":"ドクロッグ"},"ドダイトス":{"element":"じめん","family":"ナエトル","name":"ドダイトス"},"ドンカラス":{"element":"あく","family":"ヤミカラス","name":"ドンカラス"},"ドードリオ":{"element":"ひこう","family":"ドードー","name":"ドードリオ"},"ドードー":{"element":"ひこう","family":"ドードー","name":"ドードー"},"ナエトル":{"element":"くさ","family":"ナエトル","name":"ナエトル"},"ナカヌチャン":{"element":"フェアリー","family":"カヌチャン","name":"ナカヌチャン"},"ナックラー":{"element":"じめん","family":"ナックラー","name":"ナックラー"},"ナマケロ":{"element":"ノーマル","family":"ナマケロ","name":"ナマケロ"},"ニャオハ":{"element":"くさ","family":"ニャオハ","name":"ニャオハ"},"ニャローテ":{"element":"くさ","family":"ニャオハ","name":"ニャローテ"},"ニャース":{"element":"ノーマル","family":"ニャース","name":"ニャース"},"ニューラ":{"element":"あく","family":"ニューラ","name":"ニューラ"},"ニンフィア":{"element":"フェアリー","family":"イーブイ","name":"ニンフィア"},"ヌイコグマ":{"element":"かくとう","family":"ヌイコグマ","name":"ヌイコグマ"},"ヌオー":{"element":"みず","family":"ウパー","name":"ヌオー"},"ヌマクロー":{"element":"じめん","family":"ミズゴロウ","name":"ヌマクロー"},"ネイティ":{"element":"エスパー","family":"ネイティ","name":"ネイティ"},"ネイティオ":{"element":"エスパー","family":"ネイティ","name":"ネイティオ"},"ハガネール":{"element":"はがね","family":"イワーク","name":"ハガネール"},"ハクリュー":{"element":"ドラゴン","family":"ミニリュウ","name":"ハクリュー"},"ハピナス":{"element":"ノーマル","family":"ラッキー","name":"ハピナス"},"ハヤシガメ":{"element":"くさ","family":"ナエトル","name":"ハヤシガメ"},"ハルクジラ":{"element":"こおり","family":"アルクジラ","name":"ハルクジラ"},"バクフーン":{"element":"ほのお","family":"ヒノアラシ","name":"バクフーン"},"バケッチャ(おおだま)":{"element":"ゴースト","family":"バケッチャ","name":"バケッチャ(おおだま)"},"バケッチャ(こだま)":{"element":"ゴースト","family":"バケッチャ","name":"バケッチャ(こだま)"},"バケッチャ(ちゅうだま)":{"element":"ゴースト","family":"バケッチャ","name":"バケッチャ(ちゅうだま)"},"バケッチャ(ギガだま)":{"element":"ゴースト","family":"バケッチャ","name":"バケッチャ(ギガだま)"},"バシャーモ":{"element":"かくとう","family":"アチャモ","name":"バシャーモ"},"バタフリー":{"element":"むし","family":"キャタピー","name":"バタフリー"},"バリヤード":{"element":"エスパー","family":"バリヤード","name":"バリヤード"},"バンギラス":{"element":"あく","family":"ヨーギラス","name":"バンギラス"},"パモ":{"element":"でんき","family":"パモ","name":"パモ"},"パモット":{"element":"でんき","family":"パモ","name":"パモット"},"パンプジン(おおだま)":{"element":"ゴースト","family":"バケッチャ","name":"パンプジン(おおだま)"},"パンプジン(こだま)":{"element":"ゴースト","family":"バケッチャ","name":"パンプジン(こだま)"},"パンプジン(ちゅうだま)":{"element":"ゴースト","family":"バケッチャ","name":"パンプジン(ちゅうだま)"},"パンプジン(ギガだま)":{"element":"ゴースト","family":"バケッチャ","name":"パンプジン(ギガだま)"},"パーモット":{"element":"でんき","family":"パモ","name":"パーモット"},"ヒコザル":{"element":"ほのお","family":"ヒコザル","name":"ヒコザル"},"ヒトカゲ":{"element":"ほのお","family":"ヒトカゲ","name":"ヒトカゲ"},"ヒノアラシ":{"element":"ほのお","family":"ヒノアラシ","name":"ヒノアラシ"},"ビブラーバ":{"element":"じめん","family":"ナックラー","name":"ビブラーバ"},"ピィ":{"element":"フェアリー","family":"ピッピ","name":"ピィ"},"ピカチュウ":{"element":"でんき","family":"ピカチュウ","name":"ピカチュウ"},"ピカチュウ(キャプテン)":{"element":"でんき","family":"ピカチュウ","name":"ピカチュウ(キャプテン)"},"ピカチュウ(ハロウィン)":{"element":"でんき","family":"ピカチュウ","name":"ピカチュウ(ハロウィン)"},"ピカチュウ(ホリデー)":{"element":"でんき","family":"ピカチュウ","name":"ピカチュウ(ホリデー)"},"ピクシー":{"element":"フェアリー","family":"ピッピ","name":"ピクシー"},"ピチュー":{"element":"でんき","family":"ピカチュウ","name":"ピチュー"},"ピッピ":{"element":"フェアリー","family":"ピッピ","name":"ピッピ"},"ピンプク":{"element":"ノーマル","family":"ラッキー","name":"ピンプク"},"フシギソウ":{"element":"くさ","family":"フシギダネ","name":"フシギソウ"},"フシギダネ":{"element":"くさ","family":"フシギダネ","name":"フシギダネ"},"フシギバナ":{"element":"くさ","family":"フシギダネ","name":"フシギバナ"},"フライゴン":{"element":"じめん","family":"ナックラー","name":"フライゴン"},"フワライド":{"element":"ゴースト","family":"フワンテ","name":"フワライド"},"フワンテ":{"element":"ゴースト","family":"フワンテ","name":"フワンテ"},"ブラッキー":{"element":"あく","family":"イーブイ","name":"ブラッキー"},"ブースター":{"element":"ほのお","family":"イーブイ","name":"ブースター"},"プクリン":{"element":"フェアリー","family":"プリン","name":"プクリン"},"ププリン":{"element":"フェアリー","family":"プリン","name":"ププリン"},"プラスル":{"element":"でんき","family":"プラスル","name":"プラスル"},"プリン":{"element":"フェアリー","family":"プリン","name":"プリン"},"ヘラクロス":{"element":"むし","family":"ヘラクロス","name":"ヘラクロス"},"ヘルガー":{"element":"あく","family":"デルビル","name":"ヘルガー"},"ベイリーフ":{"element":"くさ","family":"チコリータ","name":"ベイリーフ"},"ペルシアン":{"element":"ノーマル","family":"ニャース","name":"ペルシアン"},"ホゲータ":{"element":"ほのお","family":"ホゲータ","name":"ホゲータ"},"ボスゴドラ":{"element":"はがね","family":"ココドラ","name":"ボスゴドラ"},"ボーマンダ":{"element":"ドラゴン","family":"タツベイ","name":"ボーマンダ"},"ポッタイシ":{"element":"みず","family":"ポッチャマ","name":"ポッタイシ"},"ポッチャマ":{"element":"みず","family":"ポッチャマ","name":"ポッチャマ"},"マイナン":{"element":"でんき","family":"マイナン","name":"マイナン"},"マグマラシ":{"element":"ほのお","family":"ヒノアラシ","name":"マグマラシ"},"マスカーニャ":{"element":"あく","family":"ニャオハ","name":"マスカーニャ"},"マダツボミ":{"element":"くさ","family":"マダツボミ","name":"マダツボミ"},"マニューラ":{"element":"あく","family":"ニューラ","name":"マニューラ"},"マネネ":{"element":"エスパー","family":"バリヤード","name":"マネネ"},"マルノーム":{"element":"どく","family":"ゴクリン","name":"マルノーム"},"マンキー":{"element":"かくとう","family":"マンキー","name":"マンキー"},"ミカルゲ":{"element":"あく","family":"ミカルゲ","name":"ミカルゲ"},"ミズゴロウ":{"element":"みず","family":"ミズゴロウ","name":"ミズゴロウ"},"ミニリュウ":{"element":"ドラゴン","family":"ミニリュウ","name":"ミニリュウ"},"ミミッキュ":{"element":"ゴースト","family":"ミミッキュ","name":"ミミッキュ"},"ミュウ":{"element":"エスパー","family":"ミュウ","name":"ミュウ"},"ミュウツー":{"element":"エスパー","family":"ミュウツー","name":"ミュウツー"},"ムウマ":{"element":"ゴースト","family":"ムウマ","name":"ムウマ"},"ムウマージ":{"element":"ゴースト","family":"ムウマ","name":"ムウマージ"},"ムシャーナ":{"element":"エスパー","family":"ムンナ","name":"ムシャーナ"},"ムンナ":{"element":"エスパー","family":"ムンナ","name":"ムンナ"},"メガニウム":{"element":"くさ","family":"チコリータ","name":"メガニウム"},"メタモン":{"element":"ノーマル","family":"メタモン","name":"メタモン"},"メリープ":{"element":"でんき","family":"メリープ","name":"メリープ"},"モウカザル":{"element":"かくとう","family":"ヒコザル","name":"モウカザル"},"モココ":{"element":"でんき","family":"メリープ","name":"モココ"},"モスノウ":{"element":"こおり","family":"ユキハミ","name":"モスノウ"},"モロバレル":{"element":"どく","family":"タマゲタケ","name":"モロバレル"},"モンメン":{"element":"フェアリー","family":"モンメン","name":"モンメン"},"ヤドキング":{"element":"みず","family":"ヤドン","name":"ヤドキング"},"ヤドラン":{"element":"みず","family":"ヤドン","name":"ヤドラン"},"ヤドン":{"element":"みず","family":"ヤドン","name":"ヤドン"},"ヤミカラス":{"element":"あく","family":"ヤミカラス","name":"ヤミカラス"},"ヤミラミ":{"element":"あく","family":"ヤミラミ","name":"ヤミラミ"},"ヤルキモノ":{"element":"ノーマル","family":"ナマケロ","name":"ヤルキモノ"},"ユキカブリ":{"element":"こおり","family":"ユキカブリ","name":"ユキカブリ"},"ユキノオー":{"element":"こおり","family":"ユキカブリ","name":"ユキノオー"},"ユキハミ":{"element":"こおり","family":"ユキハミ","name":"ユキハミ"},"ヨーギラス":{"element":"いわ","family":"ヨーギラス","name":"ヨーギラス"},"ライコウ":{"element":"でんき","family":"ライコウ","name":"ライコウ"},"ライチュウ":{"element":"でんき","family":"ピカチュウ","name":"ライチュウ"},"ラウドボーン":{"element":"ゴースト","family":"ホゲータ","name":"ラウドボーン"},"ラグラージ":{"element":"じめん","family":"ミズゴロウ","name":"ラグラージ"},"ラッキー":{"element":"ノーマル","family":"ラッキー","name":"ラッキー"},"ラッタ":{"element":"ノーマル","family":"コラッタ","name":"ラッタ"},"ラティアス":{"element":"ドラゴン","family":"ラティアス","name":"ラティアス"},"ラティオス":{"element":"ドラゴン","family":"ラティオス","name":"ラティオス"},"ラルトス":{"element":"エスパー","family":"ラルトス","name":"ラルトス"},"リオル":{"element":"かくとう","family":"リオル","name":"リオル"},"リオル(ホリデー)":{"element":"かくとう","family":"リオル","name":"リオル(ホリデー)"},"リザード":{"element":"ほのお","family":"ヒトカゲ","name":"リザード"},"リザードン":{"element":"ほのお","family":"ヒトカゲ","name":"リザードン"},"リーフィア":{"element":"くさ","family":"イーブイ","name":"リーフィア"},"ルカリオ":{"element":"かくとう","family":"リオル","name":"ルカリオ"},"ルクシオ":{"element":"でんき","family":"コリンク","name":"ルクシオ"},"ルチャブル":{"element":"ひこう","family":"ルチャブル","name":"ルチャブル"},"レアコイル":{"element":"はがね","family":"コイル","name":"レアコイル"},"レントラー":{"element":"でんき","family":"コリンク","name":"レントラー"},"ロコン":{"element":"ほのお","family":"ロコン","name":"ロコン"},"ロコン(アローラ)":{"element":"こおり","family":"ロコン","name":"ロコン(アローラ)"},"ワカシャモ":{"element":"かくとう","family":"アチャモ","name":"ワカシャモ"},"ワシボン":{"element":"ひこう","family":"ワシボン","name":"ワシボン"},"ワニノコ":{"element":"みず","family":"ワニノコ","name":"ワニノコ"}}
@@ -488,8 +498,8 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     // A fresh plan can still be calculated.
   }
   const freshRow = () => ({
-    id: createId(), species: "", family: "", element: "", exchangeForm: "", type: "0", nature: "0", start: "30",
-    goal: "50", remaining: "", boost: "0", exchange: { handy: ["", "", ""], typed: ["", "", ""] },
+    id: createId(), species: "", family: "", element: "", type: "0", nature: "0", start: "30",
+    goal: "50", remaining: "", boost: "0", exchange: { handy: ["", "", ""] }, typedByType: {},
   });
   const freshPlan = () => ({
     id: null, name: "", mode: "mini", days: "7", usedToday: "", shardBudget: "",
@@ -521,31 +531,51 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
 
   function updateSpecies(catalog) {
     species = catalog;
-    const names = Object.keys(species).sort((a, b) => a.localeCompare(b, "ja"));
+    const names = Object.keys(species);
     byId("event-species").replaceChildren(...names.map((name) => option(name, name)));
   }
   updateSpecies(species);
-  if (location.protocol !== "file:") {
-    fetch("./species.json", { signal: AbortSignal.timeout(8000) })
-      .then((res) => res.ok ? res.json() : null)
-      .then((catalog) => {
-        if (catalog && typeof catalog === "object" && !Array.isArray(catalog)) {
-          const verified = Object.entries(catalog).filter(([name, type]) =>
-            name.length > 0 && name.length <= 48 && Number.isInteger(type) && type >= 0 && type <= 3);
-          updateSpecies({ ...data.species, ...Object.fromEntries(verified) });
-        }
-      }).catch(() => {});
-    fetch("./species-meta.json", { signal: AbortSignal.timeout(8000) })
-      .then((res) => res.ok ? res.json() : null)
-      .then((catalog) => {
-        if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return;
-        const entries = Object.entries(catalog).filter(([, entry]) => entry &&
-          typeof entry.name === "string" && typeof entry.family === "string" && elements.includes(entry.element));
-        metadata = { ...metadata, ...Object.fromEntries(entries) };
-        plan.rows.forEach((row, index) => updateExchange(list.children[index], row));
-        renderStocks();
-        calculate();
-      }).catch(() => {});
+
+  async function refreshSpecies(manual = false) {
+    const button = byId("refresh-species");
+    button.disabled = true;
+    byId("refresh-status").hidden = !manual;
+    if (manual) write("refresh-status", "種族一覧を取得中…");
+    const base = location.protocol === "file:" ? "https://ozupc.github.io/sleep-candy-planner/" : "./";
+    async function load(name) {
+      const response = await fetch(base + name, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error("Catalog unavailable");
+      const catalog = await response.json();
+      if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) throw new Error("Invalid catalog");
+      return catalog;
+    }
+    const [listFetch, metaFetch] = await Promise.allSettled([load("species.json"), load("species-meta.json")]);
+    let catalogUpdated = false;
+    const previousCount = Object.keys(species).length;
+    if (listFetch.status === "fulfilled") {
+      const catalog = listFetch.value;
+      if (Object.keys(species).every((name) => Object.hasOwn(catalog, name)) &&
+          Object.entries(catalog).every(([name, type]) => name.length && name.length <= 48 &&
+            Number.isInteger(type) && type >= 0 && type <= 3)) {
+        updateSpecies(catalog);
+        catalogUpdated = true;
+      }
+    }
+    if (metaFetch.status === "fulfilled") {
+      const entries = Object.entries(metaFetch.value).filter(([, entry]) => entry &&
+        typeof entry.name === "string" && typeof entry.family === "string" && elements.includes(entry.element));
+      metadata = { ...metadata, ...Object.fromEntries(entries) };
+      plan.rows.forEach((row, index) => updateExchange(list.children[index], row));
+      renderStocks();
+      calculate();
+    }
+    if (manual) {
+      const added = Object.keys(species).length - previousCount;
+      const message = !catalogUpdated ? "一覧の更新に失敗しました。現在の一覧を使えます。"
+        : added ? format(added) + "件追加しました。" : "公開済みの最新一覧です。";
+      write("refresh-status", message);
+    }
+    button.disabled = false;
   }
 
   function updateSavedList() {
@@ -553,7 +583,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     select.replaceChildren(option("選択してください", ""),
       ...storage.plans.map((saved) => option(saved.name, saved.id)));
     select.value = plan.id ?? "";
-    byId("open-plan").disabled = !select.value;
+    byId("open-plan").disabled = byId("delete-plan").disabled = !select.value;
   }
 
   function countField(label, value, tags) {
@@ -584,11 +614,12 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       ...elements.map((element) => option(element, element)));
     for (const field of node.querySelectorAll("[data-field]")) field.value = row[field.dataset.field] ?? "";
     const exchange = node.querySelector("[data-exchanges]");
-    for (const key of ["handy", "typed"]) {
-      exchange.append(stockGroup(names[key], sizes.map((size, index) => countField(
-        size + "（×" + rates[key][index] + "）", row.exchange[key][index], { exchange: key, size: index },
-      ))));
-    }
+    const handy = stockGroup(names.handy, sizes.map((size, index) => countField(
+      size + "（×" + rates.handy[index] + "）", row.exchange.handy[index], { exchange: "handy", size: index },
+    )));
+    const typed = document.createElement("div");
+    typed.dataset.typedGroups = "";
+    exchange.append(handy, typed);
     updateExchange(node, row);
     node.querySelector("[data-remove]").addEventListener("click", () => {
       plan.rows = plan.rows.filter((entry) => entry.id !== row.id);
@@ -611,32 +642,35 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     return knownSpecies(row)?.family ?? (row.family.trim() || row.species.trim()).normalize("NFKC");
   }
 
-  function exchangeType(row) {
+  function familyTypes(row) {
     const known = knownSpecies(row);
-    if (!known) return row.element;
-    const variant = row.exchangeForm && Object.hasOwn(metadata, row.exchangeForm) ? metadata[row.exchangeForm] : null;
-    return variant?.family === known.family ? variant.element : known.element;
+    if (!known) return row.element ? [row.element] : [];
+    return [...new Set([known.element, ...Object.values(metadata)
+      .filter((form) => form.family === known.family).map((form) => form.element)])];
   }
 
   function updateExchange(node, row) {
     const known = knownSpecies(row);
     const manual = node.querySelector("[data-exchange-manual]");
-    const picker = node.querySelector("[data-form-picker]");
+    const picker = node.querySelector("[data-type-picker]");
     const select = picker.querySelector("select");
     const info = node.querySelector("[data-exchange-info]");
     manual.hidden = !!known || !(row.species.trim() || row.family || row.element);
     info.hidden = !known;
-    picker.hidden = true;
+    const defaultType = known?.element ?? row.element;
+    if (!row.typedByType) {
+      const previousForm = row.exchangeForm && Object.hasOwn(metadata, row.exchangeForm) ? metadata[row.exchangeForm] : null;
+      const previousType = previousForm?.element ||
+        (row.exchangeForm !== undefined && known ? defaultType : row.element || defaultType);
+      const amounts = row.exchange.typed ?? ["", "", ""];
+      row.typedByType = amounts.some((quantity) => quantity !== "") ? { [previousType]: amounts } : {};
+    }
+    if (defaultType && Object.hasOwn(row.typedByType, "")) {
+      row.typedByType[defaultType] ??= row.typedByType[""];
+      delete row.typedByType[""];
+    }
+    if (defaultType) row.typedByType[defaultType] ??= ["", "", ""];
     if (known) {
-      const forms = Object.entries(metadata).filter(([, form]) =>
-        form.family === known.family && form.element !== known.element);
-      if (row.exchangeForm === undefined && row.element && row.exchange.typed.some((quantity) => Number(quantity))) {
-        row.exchangeForm = forms.find(([, form]) => form.element === row.element)?.[0] ?? "";
-      }
-      picker.hidden = !forms.length;
-      select.replaceChildren(option(row.species.trim() + "（" + known.element + "）", ""),
-        ...forms.map(([key, form]) => option(form.name + "（" + form.element + "）", key)));
-      select.value = row.exchangeForm ?? "";
       const oldFamily = (row.family.trim() || row.species.trim()).normalize("NFKC");
       const newStock = "family:" + known.family;
       const oldStock = "family:" + oldFamily;
@@ -647,13 +681,22 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       }
       info.textContent = known.family + "のアメ · " + known.element + "タイプ";
     }
-    const matched = exchangeType(row);
-    const legends = node.querySelectorAll("[data-exchanges] legend");
-    legends[1].textContent = matched ? matched + "タイプのアメ" : "タイプのアメ";
+    const eligible = familyTypes(row);
+    const available = eligible.filter((type) => !Object.hasOwn(row.typedByType, type));
+    picker.hidden = !available.length;
+    select.replaceChildren(option("タイプを選択", ""), ...available.map((type) => option(type, type)));
+    const groups = Object.entries(row.typedByType).filter(([type, amounts]) =>
+      eligible.includes(type) || amounts.some((quantity) => quantity !== ""));
+    node.querySelector("[data-typed-groups]").replaceChildren(...groups.map(([type, amounts]) => stockGroup(
+      type ? type + "タイプのアメ" + (eligible.includes(type) ? "" : "（対象外）") : "タイプ未指定のアメ",
+      sizes.map((size, index) => countField(size + "（×" + rates.typed[index] + "）", amounts[index],
+        { exchange: "typed", element: type, size: index })),
+    )));
   }
 
   function renderStocks() {
-    const types = [...new Set(plan.rows.map(exchangeType).filter(Boolean))];
+    const types = [...new Set(plan.rows.flatMap((row) =>
+      Object.keys(row.typedByType).filter((type) => familyTypes(row).includes(type))))];
     const families = [...new Set(plan.rows.map(familyName).filter(Boolean))];
     const signature = JSON.stringify([types, families]);
     if (signature === stockGroupsSignature) return;
@@ -706,17 +749,23 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
         continue;
       }
       let conversion = 0;
-      const element = exchangeType(row);
-      for (const key of ["handy", "typed"]) {
-        for (const [size, quantity] of row.exchange[key].entries()) {
-          const count = Number(quantity);
-          if (!count) continue;
-          if (key === "typed" && !element) {
-            warnings.push(title + "の対象タイプを指定してください");
-            continue;
+      const eligible = familyTypes(row);
+      for (const [size, quantity] of row.exchange.handy.entries()) {
+        const count = Number(quantity);
+        tally("handy:" + size, count);
+        conversion += count * rates.handy[size];
+      }
+      for (const [element, amounts] of Object.entries(row.typedByType)) {
+        if (!eligible.includes(element)) {
+          if (amounts.some((quantity) => Number(quantity))) {
+            warnings.push(title + "の" + (element ? element + "タイプは交換対象外" : "交換タイプを指定してください"));
           }
-          tally((key === "handy" ? "handy:" : "type:" + element + ":") + size, count);
-          conversion += count * rates[key][size];
+          continue;
+        }
+        for (const [size, quantity] of amounts.entries()) {
+          const count = Number(quantity);
+          tally("type:" + element + ":" + size, count);
+          conversion += count * rates.typed[size];
         }
       }
       const result = engine.simulate({
@@ -785,19 +834,24 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const node = field.closest("[data-row]");
     if (node) {
       const row = plan.rows.find((entry) => entry.id === node.dataset.row);
-      if (field.dataset.exchange) {
+      if (Object.hasOwn(field.dataset, "addType")) {
+        if (!familyTypes(row).includes(field.value)) return;
+        row.typedByType[field.value] ??= ["", "", ""];
+        updateExchange(node, row);
+      } else if (field.dataset.exchange === "typed") {
+        row.typedByType[field.dataset.element][field.dataset.size] = field.value;
+      } else if (field.dataset.exchange) {
         row.exchange[field.dataset.exchange][field.dataset.size] = field.value;
       } else {
         row[field.dataset.field] = field.value;
         if (field.dataset.field === "species") {
-          row.exchangeForm = "";
           const name = field.value.normalize("NFKC").trim();
           if (Object.hasOwn(species, name)) {
             row.type = String(species[name]);
             node.querySelector('[data-field="type"]').value = row.type;
           }
         }
-        if (["species", "element", "family", "exchangeForm"].includes(field.dataset.field)) updateExchange(node, row);
+        if (["species", "element", "family"].includes(field.dataset.field)) updateExchange(node, row);
       }
     } else if (field.dataset.stock) {
       plan.stock[field.dataset.stock] = field.value;
@@ -818,7 +872,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     element.querySelector('[data-field="species"]').focus();
   });
   byId("saved-plans").addEventListener("input", () => {
-    byId("open-plan").disabled = !byId("saved-plans").value;
+    byId("open-plan").disabled = byId("delete-plan").disabled = !byId("saved-plans").value;
   });
   byId("open-plan").addEventListener("click", () => {
     const found = storage.plans.find((entry) => entry.id === byId("saved-plans").value);
@@ -835,6 +889,45 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     status("");
     byId("plan-name").focus();
   });
+  const confirmDialog = byId("plan-confirm");
+  let confirmedAction;
+  function confirmPlanAction(title, message, action, callback) {
+    confirmedAction = callback;
+    write("plan-confirm-title", title);
+    write("plan-confirm-message", message);
+    write("plan-confirm-action", action);
+    confirmDialog.showModal();
+  }
+  byId("plan-confirm-cancel").addEventListener("click", () => confirmDialog.close());
+  byId("plan-confirm-action").addEventListener("click", () => {
+    confirmDialog.close();
+    confirmedAction?.();
+  });
+  byId("delete-plan").addEventListener("click", () => {
+    const target = storage.plans.find((entry) => entry.id === byId("saved-plans").value);
+    if (!target) return;
+    confirmPlanAction("保存済みプランを削除", "「" + target.name + "」を削除します。", "削除", () => {
+      storage.plans = storage.plans.filter((entry) => entry.id !== target.id);
+      if (plan.id === target.id) {
+        plan = freshPlan();
+        renderPlan();
+      } else {
+        updateSavedList();
+      }
+      status(persist() ? "「" + target.name + "」を削除しました。" : "このブラウザに保存できません。");
+    });
+  });
+
+  function savePlan(name, id) {
+    plan.name = name;
+    plan.id = id ?? createId();
+    byId("plan-name").value = name;
+    const previous = storage.plans.findIndex((entry) => entry.id === plan.id);
+    if (previous < 0) storage.plans.push(clone(plan));
+    else storage.plans[previous] = clone(plan);
+    updateSavedList();
+    status(persist() ? "「" + name + "」を保存しました。" : "このブラウザに保存できません。");
+  }
   byId("save-plan").addEventListener("click", () => {
     const name = byId("plan-name").value.trim();
     if (!name) {
@@ -842,20 +935,17 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       byId("plan-name").focus();
       return;
     }
-    if (storage.plans.some((entry) => entry.name === name && entry.id !== plan.id)) {
-      status("同じ名前のプランがあります。別の名前を指定するか、保存したプランを開いてください。");
+    const existing = storage.plans.find((entry) => entry.name === name);
+    if (existing && existing.id !== plan.id) {
+      confirmPlanAction("保存済みプランを上書き", "「" + name + "」に現在の配分を上書きします。",
+        "上書き保存", () => savePlan(name, existing.id));
       return;
     }
-    plan.name = name;
-    byId("plan-name").value = name;
-    const previous = storage.plans.findIndex((entry) => entry.id === plan.id);
-    plan.id ??= createId();
-    if (previous < 0) storage.plans.push(clone(plan));
-    else storage.plans[previous] = clone(plan);
-    updateSavedList();
-    status(persist() ? "「" + name + "」を保存しました。" : "このブラウザに保存できません。");
+    savePlan(name, plan.id);
   });
   renderPlan();
+  byId("refresh-species").addEventListener("click", () => refreshSpecies(true));
+  if (location.protocol !== "file:") refreshSpecies();
 })();
 </script>
 </body>

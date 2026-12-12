@@ -55,7 +55,7 @@ def listed_species(html):
         if len(row) >= 10 and re.fullmatch(r"[0-9]{4}", row[1][0]):
             name, links = row[2]
             if NAME.fullmatch(name) and links:
-                species.setdefault(name, urlsplit(links[0]).path)
+                species.setdefault(name, (urlsplit(links[0]).path, int(row[1][0])))
     return species
 
 
@@ -97,7 +97,7 @@ def refresh(page, fetch, pause):
     for name in sorted(listed.keys() - published.keys())[:20]:
         pause()
         try:
-            growth = experience_type(fetch(listed[name]))
+            growth = experience_type(fetch(listed[name][0]))
         except HTTPError as error:
             if error.code != 404:
                 raise
@@ -106,10 +106,14 @@ def refresh(page, fetch, pause):
             pending.append(name)
         else:
             added[name] = growth
-    if not added:
+    catalog = published | added
+    dex = data.get("speciesDex", {}) | {name: listed[name][1] for name in catalog.keys() & listed.keys()}
+    ordered = dict(sorted(catalog.items(), key=lambda entry: (dex.get(entry[0], 10000), entry[0])))
+    if not added and list(ordered) == list(published) and dex == data.get("speciesDex"):
         return page, added, pending
 
-    data["species"] = dict(sorted((published | added).items()))
+    data["species"] = ordered
+    data["speciesDex"] = dict(sorted(dex.items()))
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return page[:block.start(2)] + "\n" + encoded + "\n" + page[block.end(2):], added, pending
 
@@ -132,7 +136,7 @@ def main():
         print(f"Pending EXP type: {name}")
     if updated != original:
         args.file.write_text(updated, encoding="utf-8")
-        print("Added: " + "、".join(added))
+        print("Added: " + "、".join(added) if added else "Updated Pokédex order.")
     else:
         print("No verified new species.")
 
