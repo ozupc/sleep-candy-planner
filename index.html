@@ -132,6 +132,10 @@
     border-top: 2px solid currentColor;
   }
   #sleep-planner .sp-chart-legend span:last-child::before { border-top-style: dashed; }
+  #sleep-planner .sp-crossing-ring, #sleep-planner .sp-crossing-center { stroke-linecap: round; }
+  #sleep-planner .sp-crossing-ring { stroke: var(--sp-ink); stroke-width: 10; }
+  #sleep-planner .sp-crossing-center { stroke: var(--sp-panel); stroke-width: 6; }
+  #sleep-planner .sp-crossing-label { margin: 6px 0 9px; font-variant-numeric: tabular-nums; }
   #sleep-planner [hidden] { display: none !important; }
   @container (max-width: 590px) {
     #sleep-planner .sp-layout { gap: 12px; }
@@ -220,9 +224,12 @@
               <polyline class="sp-series-shards" id="line-shards"></polyline>
               <line class="sp-marker sp-series-candy" id="dot-candy"></line>
               <line class="sp-marker sp-series-shards" id="dot-shards"></line>
+              <line class="sp-crossing-ring" id="crossing-ring"></line>
+              <line class="sp-crossing-center" id="crossing-center"></line>
             </svg>
             <div class="sp-axis sp-axis-shards" id="axis-shards" aria-hidden="true"><span></span><span></span><span></span></div>
           </div>
+          <p class="sp-note sp-crossing-label" id="crossing-label"></p>
           <div class="sp-range">
             <label for="allocation"><span>ブーストするアメ</span><strong id="allocation-count"></strong></label>
             <input type="range" id="allocation" min="0" max="0" value="0">
@@ -289,11 +296,19 @@ function makePlanner(data) {
       if (!crossings.length) return Math.abs(gaps[plan.boosted]);
       return Math.min(...crossings.map((crossing) => Math.abs(plan.boosted - crossing)));
     }
-    return candidates.reduce((a, b) => {
+    const plan = candidates.reduce((a, b) => {
       const difference = distance(b) - distance(a);
       const tiebreaker = compareKeys(b, a, ["shards", "candy", "boosted"]);
       return difference < -1e-9 || (Math.abs(difference) <= 1e-9 && tiebreaker < 0) ? b : a;
     });
+    if (!crossings.length) return { plan, crossing: null };
+    const crossingX = crossings.reduce((a, b) =>
+      Math.abs(b - plan.boosted) < Math.abs(a - plan.boosted) ? b : a);
+    const left = Math.floor(crossingX);
+    const right = Math.ceil(crossingX);
+    const leftY = axes.candy.y(plans[left].candy);
+    const rightY = axes.candy.y(plans[right].candy);
+    return { plan, crossing: { x: crossingX, y: leftY + (rightY - leftY) * (crossingX - left) } };
   }
 
   function levelFor(type, xp) {
@@ -385,11 +400,12 @@ function makePlanner(data) {
       candy: chartAxis(plans.map((plan) => plan.candy)),
       shards: chartAxis(plans.map((plan) => plan.shards)),
     };
+    const { plan: balance, crossing } = chartBalance(plans, candidates, axes);
     return {
-      plans, axes, reachable, xpToNext,
+      plans, axes, crossing, reachable, xpToNext,
       choices: {
         shards: best(candidates, ["shards", "candy", "boosted"]),
-        balance: chartBalance(plans, candidates, axes),
+        balance,
         candy: best(candidates, ["candy", "shards", "boosted"]),
       },
       fewestCandy: best(plans, ["candy", "shards", "boosted"]),
@@ -411,6 +427,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   const data = JSON.parse(byId("game-data").textContent);
   const planner = makePlanner(data);
   const format = new Intl.NumberFormat("ja-JP").format;
+  const formatCrossing = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 }).format;
   const signed = new Intl.NumberFormat("ja-JP", { signDisplay: "exceptZero" }).format;
   const integer = (field) => byId(field).valueAsNumber;
   const optional = (field, fallback) => byId(field).value === "" ? fallback : integer(field);
@@ -428,6 +445,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   let activePreset = "custom";
   let result;
   let input;
+  let selectedChoice;
 
   function normalizeName(name) {
     return name.normalize("NFKC").trim().replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
@@ -499,6 +517,13 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     return 400 * index / (result.plans.length - 1);
   }
 
+  function positionDot(id, px, py) {
+    const dot = byId(id);
+    for (const [attr, value] of Object.entries({ x1: px, x2: px, y1: py, y2: py + 0.05 })) {
+      dot.setAttribute(attr, value);
+    }
+  }
+
   function renderChart() {
     const max = result.plans.length - 1;
     byId("comparison").hidden = max === 0;
@@ -513,7 +538,17 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       const points = result.plans.map((plan, index) => x(index) + "," + axis.y(plan[key])).join(" ");
       byId("line-" + key).setAttribute("points", points);
     }
-    byId("chart").setAttribute("aria-label", "ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
+    const { crossing } = result;
+    for (const id of ["crossing-ring", "crossing-center"]) {
+      byId(id).style.visibility = crossing ? "visible" : "hidden";
+      if (crossing) positionDot(id, x(crossing.x), crossing.y);
+    }
+    const crossingText = crossing ? "交点 約" + formatCrossing(crossing.x) + "個" : "交点なし";
+    const { balance } = result.choices;
+    const limited = crossing && balance.affordable && !result.plans[Math.round(crossing.x)].affordable;
+    const comparisonText = crossingText + " ／ 均衡点 " + format(balance.boosted) + "個" + (limited ? "（予算内）" : "");
+    write("crossing-label", comparisonText);
+    byId("chart").setAttribute("aria-label", comparisonText + "。ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
       format(result.fewestCandy.candy) + "個、かけら最少 " + format(result.fewestShards.shards) + "。");
   }
 
@@ -524,11 +559,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const px = x(plan.boosted);
     byId("chart-guide").setAttribute("d", "M" + px + " 5V100");
     for (const key of ["candy", "shards"]) {
-      const dot = byId("dot-" + key);
-      const py = result.axes[key].y(plan[key]);
-      for (const [attr, value] of Object.entries({ x1: px, x2: px, y1: py, y2: py + 0.05 })) {
-        dot.setAttribute(attr, value);
-      }
+      positionDot("dot-" + key, px, result.axes[key].y(plan[key]));
     }
   }
 
@@ -625,14 +656,19 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     }
     const candyLimited = Number.isFinite(input.candyBudget);
     const shardsLimited = Number.isFinite(input.shardBudget);
-    const preferred = candyLimited && !shardsLimited ? "shards" : shardsLimited && !candyLimited ? "candy" : "balance";
+    const defaultChoice = candyLimited && !shardsLimited ? "shards" : shardsLimited && !candyLimited ? "candy" : "balance";
+    const preferred = selectedChoice ?? defaultChoice;
     renderPlan(result.choices[preferred], result.plans.length > 1 ? preferred : undefined);
   }
 
-  allocation.addEventListener("input", () => renderPlan(result.plans[allocation.valueAsNumber]));
+  allocation.addEventListener("input", () => {
+    selectedChoice = undefined;
+    renderPlan(result.plans[allocation.valueAsNumber]);
+  });
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const choice = button.dataset.choice;
+      if (choice !== "reachable") selectedChoice = choice;
       renderPlan(choice === "reachable" ? result.reachable : result.choices[choice], choice);
     });
   }
