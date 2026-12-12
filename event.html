@@ -784,6 +784,7 @@ function attachSpeciesPicker(input, getNames) {
   function renderRow(row) {
     const node = byId("pokemon-template").content.firstElementChild.cloneNode(true);
     node.dataset.row = row.id;
+    node.open = !row.collapsed;
     node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
       ...elements.map((element) => option(element, element)));
     for (const field of node.querySelectorAll("[data-field]")) field.value = row[field.dataset.field] ?? "";
@@ -1008,6 +1009,20 @@ function attachSpeciesPicker(input, getNames) {
     else if (plan.id) status("保存済みプランに反映するには「プランを保存」を押してください。");
     else status("");
   }
+
+  function saveCardStates() {
+    let updated = false;
+    for (const [index, row] of plan.rows.entries()) {
+      const collapsed = !list.children[index].open;
+      if (collapsed === Boolean(row.collapsed)) continue;
+      row.collapsed = collapsed;
+      updated = true;
+    }
+    if (updated) persist();
+  }
+
+  list.addEventListener("toggle", saveCardStates, true);
+  window.addEventListener("pagehide", saveCardStates);
 
   form.addEventListener("input", (event) => {
     const field = event.target;
