@@ -233,7 +233,7 @@
     </div>
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
-      <p>指定した個数をブーストで使ってから通常強化します。均衡点は、各資源の最少消費からの増加を、候補の消費範囲に対する割合で比較して選びます。</p>
+      <p>指定した個数をブーストで使ってから通常強化します。均衡点は、グラフの交点に最も近い整数の配分です。交点がない場合は、2本の線の間隔が最も小さい配分を表示します。予算内で目標に届く場合は、その範囲から選びます。</p>
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
     </details>
     <noscript>計算にはJavaScriptを有効にしてください。</noscript>
@@ -265,30 +265,35 @@ function makePlanner(data) {
     return plans.reduce((choice, plan) => !choice || compareKeys(plan, choice, keys) < 0 ? plan : choice, null);
   }
 
-  function efficient(plans) {
-    const sorted = [...plans].sort((a, b) => compareKeys(a, b, ["candy", "shards", "boosted"]));
-    let minimum = Infinity;
-    return sorted.filter((plan) => {
-      if (plan.shards >= minimum) return false;
-      minimum = plan.shards;
-      return true;
-    });
+  function chartAxis(values) {
+    const minimum = Math.min(...values);
+    const maximum = Math.max(...values);
+    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, maximum - minimum) / 3)));
+    const step = ([1, 2, 5, 10].find((n) => n * power >= (maximum - minimum) / 4) ?? 10) * power;
+    const low = Math.floor(minimum / step) * step;
+    let high = Math.max(Math.ceil(maximum / step) * step, low + 2 * step);
+    if (Math.round((high - low) / step) % 2 === 1) high += step;
+    return { low, high, y: (value) => 100 - (value - low) / (high - low) * 95 };
   }
 
-  function choices(plans) {
-    const candidates = efficient(plans);
-    const candy = candidates[0];
-    const shards = candidates.at(-1);
-    const candyRange = shards.candy - candy.candy || 1;
-    const shardsRange = candy.shards - shards.shards || 1;
-    function regret(plan) {
-      return Math.max((plan.candy - candy.candy) / candyRange, (plan.shards - shards.shards) / shardsRange);
+  function chartBalance(plans, candidates, axes) {
+    const gaps = plans.map((plan) => axes.candy.y(plan.candy) - axes.shards.y(plan.shards));
+    const crossings = [];
+    for (let index = 0; index < gaps.length; index++) {
+      const gap = gaps[index];
+      const next = gaps[index + 1];
+      if (Math.abs(gap) < 1e-9) crossings.push(index);
+      else if (gap * next < 0) crossings.push(index + gap / (gap - next));
     }
-    const balance = candidates.reduce((a, b) => {
-      const difference = regret(b) - regret(a);
-      return difference < -1e-12 || (Math.abs(difference) <= 1e-12 && b.shards < a.shards) ? b : a;
+    function distance(plan) {
+      if (!crossings.length) return Math.abs(gaps[plan.boosted]);
+      return Math.min(...crossings.map((crossing) => Math.abs(plan.boosted - crossing)));
+    }
+    return candidates.reduce((a, b) => {
+      const difference = distance(b) - distance(a);
+      const tiebreaker = compareKeys(b, a, ["shards", "candy", "boosted"]);
+      return difference < -1e-9 || (Math.abs(difference) <= 1e-9 && tiebreaker < 0) ? b : a;
     });
-    return { shards, balance, candy };
   }
 
   function levelFor(type, xp) {
@@ -375,8 +380,18 @@ function makePlanner(data) {
     }
     const nextLevel = Math.min(maxLevel, reachable?.endLevel + 1 || goal);
     const xpToNext = reachable ? Math.max(0, table[nextLevel - 1] - reachable.xp) : 0;
+    const candidates = feasible.length ? feasible : plans;
+    const axes = {
+      candy: chartAxis(plans.map((plan) => plan.candy)),
+      shards: chartAxis(plans.map((plan) => plan.shards)),
+    };
     return {
-      plans, choices: choices(feasible.length ? feasible : plans), reachable, xpToNext,
+      plans, axes, reachable, xpToNext,
+      choices: {
+        shards: best(candidates, ["shards", "candy", "boosted"]),
+        balance: chartBalance(plans, candidates, axes),
+        candy: best(candidates, ["candy", "shards", "boosted"]),
+      },
       fewestCandy: best(plans, ["candy", "shards", "boosted"]),
       fewestShards: best(plans, ["shards", "candy", "boosted"]),
     };
@@ -413,7 +428,6 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   let activePreset = "custom";
   let result;
   let input;
-  let axes;
 
   function normalizeName(name) {
     return name.normalize("NFKC").trim().replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 96));
@@ -481,18 +495,6 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   }
   byId("boost").addEventListener("input", setPreset);
 
-  function computeAxis(values) {
-    const minimum = Math.min(...values);
-    const maximum = Math.max(...values);
-    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, maximum - minimum) / 3)));
-    const step = ([1, 2, 5, 10].find((n) => n * power >= (maximum - minimum) / 4) ?? 10) * power;
-    const low = Math.floor(minimum / step) * step;
-    let high = Math.ceil(maximum / step) * step;
-    if (high - low < 2 * step) high = low + 2 * step;
-    if (Math.round((high - low) / step) % 2 === 1) high += step;
-    return { low, high, y: (value) => 100 - (value - low) / (high - low) * 95 };
-  }
-
   function x(index) {
     return 400 * index / (result.plans.length - 1);
   }
@@ -503,10 +505,8 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     if (!max) return;
     allocation.max = max;
     write("allocation-max", format(max) + " 個");
-    axes = {};
     for (const key of ["candy", "shards"]) {
-      const axis = computeAxis(result.plans.map((plan) => plan[key]));
-      axes[key] = axis;
+      const axis = result.axes[key];
       [...byId("axis-" + key).children].forEach((tick, index) => {
         tick.textContent = format(axis.high - index * (axis.high - axis.low) / 2);
       });
@@ -525,7 +525,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     byId("chart-guide").setAttribute("d", "M" + px + " 5V100");
     for (const key of ["candy", "shards"]) {
       const dot = byId("dot-" + key);
-      const py = axes[key].y(plan[key]);
+      const py = result.axes[key].y(plan[key]);
       for (const [attr, value] of Object.entries({ x1: px, x2: px, y1: py, y2: py + 0.05 })) {
         dot.setAttribute(attr, value);
       }
