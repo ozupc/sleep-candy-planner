@@ -97,11 +97,15 @@
   @media (pointer: coarse) {
     #sleep-planner .sp-plan-picks button, #sleep-planner .sp-range input { min-height:44px; }
   }
-  :root { color-scheme: light dark; background: light-dark(#f6f4ed, #202821); }
+  :root { color-scheme: light dark; background: light-dark(#f6f4ed, #202821); scroll-padding-top: 4.5rem; }
+  @media (max-width: 460px) { :root { scroll-padding-top: 6.5rem; } }
   body { margin: 0; }
-  #sleep-planner { max-width: 1180px; margin: 0 auto; border-radius: 0; }
+  #sleep-planner { max-width: 1180px; margin: 0 auto; border-radius: 0; overflow: clip; }
   #sleep-planner .sp-brand { margin: 0; font-size: 16px; }
-  #sleep-planner .sp-header { padding-block: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  #sleep-planner .sp-header {
+    position: sticky; top: 0; z-index: 20;
+    padding-block: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
   #sleep-planner .sp-navigation { display: flex; flex-wrap: wrap; gap: 5px; }
   #sleep-planner .sp-navigation a { color: var(--sp-green); text-decoration: none; padding: 5px 8px; border-radius: 7px; }
   #sleep-planner .sp-navigation a[aria-current] { background: var(--sp-highlight); font-weight: 700; }
@@ -219,7 +223,7 @@
 <main id="sleep-planner">
   <header class="sp-header">
     <div class="sp-brand"><span class="sp-brand-icon" aria-hidden="true">◒</span> ポケスリ育成プランナー</div>
-    <nav class="sp-navigation" aria-label="育成ツール"><a href="./index.html">1匹の育成</a><a href="./event.html" aria-current="page">イベント配分</a></nav>
+    <nav class="sp-navigation" aria-label="育成ツール"><a href="./index.html">アメ最適化</a><a href="./event.html" aria-current="page">イベント配分</a></nav>
   </header>
   <div class="sp-page ep-page">
     <h1>イベント配分</h1>
