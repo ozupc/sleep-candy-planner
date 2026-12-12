@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>イベント配分｜ポケスリ育成プランナー</title>
+  <style>
+#sleep-planner {
+    color-scheme: light dark;
+    --sp-page: light-dark(#f6f4ed, #202821);
+    --sp-panel: light-dark(#fffefa, #29342d);
+    --sp-ink: light-dark(#202d24, #edf4e9);
+    --sp-muted: light-dark(#57665c, #b9c8bd);
+    --sp-line: light-dark(#dadfd4, #425447);
+    --sp-highlight: light-dark(#edf4e7, #384c3d);
+    --sp-green: light-dark(#345947, #abceaa);
+    --sp-gold: #f5d184;
+    color: var(--sp-ink);
+    background: var(--sp-page);
+    border-radius: 18px;
+    overflow: hidden;
+    font: 400 14px/1.55 "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+  }
+  #sleep-planner *, #sleep-planner *::before, #sleep-planner *::after { box-sizing: border-box; }
+  #sleep-planner [hidden] { display: none; }
+  #sleep-planner h2, #sleep-planner p { margin: 0; color: inherit; }
+  #sleep-planner h2 { font-size: 17px; font-weight: 750; letter-spacing: .02em; line-height: 1.4; }
+  #sleep-planner .sp-header { padding: 13px clamp(12px, 4%, 40px); border-bottom: 1px solid var(--sp-line); background: var(--sp-panel); }
+  #sleep-planner .sp-brand { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 750; }
+  #sleep-planner .sp-brand-icon { display: grid; place-items: center; width: 29px; height: 29px; flex: none; background: #234737; color: var(--sp-gold); border-radius: 9px; font: 23px/1 system-ui, sans-serif; }
+  #sleep-planner .sp-page { container-type: inline-size; padding: 17px clamp(12px, 4%, 40px) 22px; }
+  #sleep-planner .sp-layout { display: grid; grid-template-columns: minmax(230px, 0.72fr) minmax(0, 1.28fr); gap: 15px; align-items: start; }
+  #sleep-planner .sp-right { display: grid; gap: 15px; min-width: 0; }
+  #sleep-planner .sp-settings, #sleep-planner .sp-compare { background: var(--sp-panel); border: 1px solid var(--sp-line); border-radius: 16px; padding: 17px; }
+  #sleep-planner .sp-settings { display: grid; gap: 13px; }
+  #sleep-planner .sp-section-title { display: flex; gap: 9px; align-items: center; }
+  #sleep-planner .sp-settings-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: var(--sp-highlight); color: var(--sp-green); }
+  #sleep-planner fieldset { border: none; padding: 0; margin: 0; min-inline-size: 0; }
+  #sleep-planner .sp-settings label, #sleep-planner legend { font-size: 12px; font-weight: 700; padding: 0; color: var(--sp-ink); }
+  #sleep-planner input[type="text"] { display: block; width: 100%; min-width: 0; min-height: 34px; margin-top: 5px; padding: 6px 9px; color: var(--sp-ink); background: var(--sp-page); border: 1px solid var(--sp-line); border-radius: 7px; font: 600 14px/1.3 inherit; font-family: inherit; font-size: 14px; }
+  #sleep-planner .sp-note { display: block; margin-top: 5px; color: var(--sp-muted); font-size: 11.5px; }
+  #sleep-planner .sp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  #sleep-planner .sp-detail { display: grid; gap: 8px; padding-top: 7px; }
+  #sleep-planner summary { font-size: 12px; font-weight: 700; color: var(--sp-green); padding: 5px 0; cursor: pointer; }
+  #sleep-planner hr { margin: 0; border: 0; border-top: 1px solid var(--sp-line); }
+  #sleep-planner .sp-result { position: relative; overflow: hidden; border-radius: 16px; padding: clamp(15px, 3cqw, 26px); background: linear-gradient(120deg, #183428, #244c3d); color: #fffdf1; }
+  #sleep-planner .sp-result-head, #sleep-planner .sp-metrics, #sleep-planner .sp-breakdown { position: relative; }
+  #sleep-planner .sp-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  #sleep-planner .sp-result-head h2 { font-size: 14px; }
+  #sleep-planner .sp-levels { margin-top: 6px; font: 700 clamp(19px, 3.6cqw, 30px)/1.15 system-ui, sans-serif; letter-spacing: -.045em; }
+  #sleep-planner .sp-levels span[aria-hidden] { margin: 0 .15em; color: var(--sp-gold); }
+  #sleep-planner .sp-sample { padding: 3px 8px; border: 1px solid #83a893; border-radius: 50px; white-space: nowrap; color: #f3f6e6; font-size: 11px; }
+  #sleep-planner .sp-orbits { pointer-events: none; position: absolute; top: -68px; right: -50px; width: 255px; height: 185px; border-radius: 50%; border: 1px solid #d3efba33; transform: rotate(-24deg); box-shadow: 0 0 0 16px #b8dca317, 0 0 0 36px #b8dca310; }
+  #sleep-planner .sp-metrics { display: grid; grid-template-columns: 1.18fr .82fr; gap: 12px; margin-top: 18px; }
+  #sleep-planner .sp-metrics > div + div { border-left: 1px solid #cae0ce56; padding-left: 13px; }
+  #sleep-planner .sp-metrics p { display: flex; align-items: center; gap: 6px; color: #e1f0e2; font-size: clamp(10px, 1.65cqw, 13px); font-weight: 600; }
+  #sleep-planner .sp-metrics strong { display: block; white-space: nowrap; margin-top: 3px; color: var(--sp-gold); font: 780 clamp(27px, 5.1cqw, 49px)/1.08 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.055em; }
+  #sleep-planner .sp-metrics small { color: #e1f0e2; font: 600 12px/1 inherit; font-family: inherit; font-size: 12px; letter-spacing: 0; }
+  #sleep-planner .sp-shard { display: inline-block; flex: none; width: 11px; height: 13px; background: var(--sp-gold); clip-path: polygon(50% 0, 100% 43%, 50% 100%, 0 43%); }
+  #sleep-planner .sp-breakdown { margin-top: 15px; padding-top: 9px; border-top: 1px solid #cae0ce56; color: #e1f0e2; font-size: 12px; }
+  #sleep-planner ol { margin: 4px 0; padding-left: 23px; font-size: 12px; }
+  #sleep-planner li + li { margin-top: 4px; }
+  @container (max-width: 590px) {
+    #sleep-planner .sp-layout { grid-template-columns: minmax(0, 1fr); }
+    #sleep-planner .sp-metrics strong { font-size: clamp(28px, 8cqw, 44px); }
+    #sleep-planner .sp-metrics p { font-size: 11px; }
+  }
+  #sleep-planner select { display:block; width:100%; min-height:34px; margin-top:5px; padding:6px 9px; color:var(--sp-ink); background:var(--sp-page); border:1px solid var(--sp-line); border-radius:7px; font:inherit; font-size:14px; opacity:1; }
+  #sleep-planner .sp-boost-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  #sleep-planner .sp-breakdown { display:flex; justify-content:space-between; gap:8px; }
+  #sleep-planner .sp-steps { position:relative; display:flex; flex-wrap:wrap; gap:7px 16px; margin:8px 0 0; padding-left:19px; color:#e1f0e2; }
+  #sleep-planner .sp-steps li { flex:1 1 145px; margin:0; }
+  #sleep-planner .sp-steps li span { display:block; color:#fffdf1; font-weight:700; }
+  #sleep-planner .sp-steps small { font-size:11px; }
+  #sleep-planner .sp-compare { --line-candy:light-dark(#176d5d,#92e0c5); --line-shards:light-dark(#965511,#ffcd83); }
+  #sleep-planner .sp-compare-head, #sleep-planner .sp-chart-legend, #sleep-planner .sp-range-ends { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  #sleep-planner .sp-compare-head { flex-wrap:wrap; }
+  #sleep-planner .sp-delta { position:relative; margin-top:3px; color:#e1f0e2; font-size:11px; }
+  #sleep-planner .sp-plan-picks { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  #sleep-planner .sp-plan-picks button { border:1px solid var(--sp-line); background:var(--sp-panel); color:var(--sp-green); border-radius:8px; padding:5px 8px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  #sleep-planner .sp-plan-picks button[aria-pressed="true"] { border-color:var(--sp-green); background:var(--sp-highlight); }
+  #sleep-planner .sp-chart-legend { margin-top:10px; font-size:11px; font-weight:700; }
+  #sleep-planner .sp-chart-legend span:first-child, #sleep-planner .sp-axis-candy { color:var(--line-candy); }
+  #sleep-planner .sp-chart-legend span:last-child, #sleep-planner .sp-axis-shards { color:var(--line-shards); }
+  #sleep-planner .sp-chart { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr); gap:6px; height:112px; margin:5px 0 8px; }
+  #sleep-planner .sp-chart svg { display:block; width:100%; height:100%; min-height:0; overflow:visible; }
+  #sleep-planner .sp-chart svg > * { fill:none; vector-effect:non-scaling-stroke; }
+  #sleep-planner .sp-axis { display:flex; flex-direction:column; justify-content:space-between; font-size:11px; font-variant-numeric:tabular-nums; }
+  #sleep-planner .sp-gridline, #sleep-planner .sp-guide { stroke:var(--sp-line); stroke-width:1; }
+  #sleep-planner .sp-guide { stroke:var(--sp-muted); stroke-dasharray:3 3; }
+  #sleep-planner .sp-series-candy { stroke:var(--line-candy); stroke-width:2; }
+  #sleep-planner .sp-series-shards { stroke:var(--line-shards); stroke-width:2; stroke-dasharray:4 2; }
+  #sleep-planner .sp-chart .sp-marker { stroke-width:7; stroke-linecap:round; stroke-dasharray:none; }
+  #sleep-planner .sp-range label { display:flex; justify-content:space-between; font-size:12px; }
+  #sleep-planner .sp-range input { display:block; width:100%; margin:2px 0 0; min-height:22px; accent-color:var(--sp-green); }
+  #sleep-planner .sp-range-ends { color:var(--sp-muted); font-size:11px; }
+  @media (pointer: coarse) {
+    #sleep-planner .sp-plan-picks button, #sleep-planner .sp-range input { min-height:44px; }
+  }
+  :root { color-scheme: light dark; background: light-dark(#f6f4ed, #202821); }
+  body { margin: 0; }
+  #sleep-planner { max-width: 1180px; margin: 0 auto; border-radius: 0; }
+  #sleep-planner .sp-brand { margin: 0; font-size: 16px; }
+  #sleep-planner .sp-header { padding-block: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  #sleep-planner .sp-navigation { display: flex; flex-wrap: wrap; gap: 5px; }
+  #sleep-planner .sp-navigation a { color: var(--sp-green); text-decoration: none; padding: 5px 8px; border-radius: 7px; }
+  #sleep-planner .sp-navigation a[aria-current] { background: var(--sp-highlight); font-weight: 700; }
+  #sleep-planner .sp-settings input, #sleep-planner .sp-settings select {
+    display: block; width: 100%; min-width: 0; min-height: 40px; margin-top: 4px;
+    padding: 6px 8px; color: var(--sp-ink); background: var(--sp-page);
+    border: 1px solid var(--sp-line); border-radius: 7px; font: inherit;
+    font-size: 14px; font-weight: 550; opacity: 1;
+  }
+  #sleep-planner .sp-settings :read-only:not(select) { opacity: .9; }
+  #sleep-planner .sp-settings input::placeholder { color: var(--sp-muted); opacity: 1; }
+  #sleep-planner .sp-settings label { display: block; }
+  #sleep-planner .sp-species-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-top: 4px; }
+  #sleep-planner .sp-species-controls input { margin-top: 0; }
+  #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
+  #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
+  #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
+  #sleep-planner .sp-candy-stock summary { display: list-item; width: fit-content; }
+  #sleep-planner .sp-candy-stock fieldset { margin-top: 8px; }
+  #sleep-planner .sp-candy-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #sleep-planner .sp-candy-stock-total { margin-top: -4px; font-size: 12px; }
+  #sleep-planner .sp-error { color: light-dark(#a2282a, #ffaeac); }
+  #sleep-planner .sp-result .sp-breakdown, #sleep-planner .sp-result .sp-delta { margin-top: 8px; }
+  #sleep-planner #total-shards { font-size: clamp(25px, 4.55cqw, 44px); }
+  #sleep-planner .sp-sources { margin-top: 15px; color: var(--sp-muted); font-size: 12px; }
+  #sleep-planner .sp-sources summary { display: list-item; width: fit-content; }
+  #sleep-planner .sp-sources a { color: var(--sp-green); }
+  #sleep-planner .sp-sources p { margin-block: 5px; }
+  #sleep-planner :focus-visible { outline: 2px solid var(--sp-chart-candy, var(--sp-green)); outline-offset: 2px; }
+  #sleep-planner .sp-chart-legend span::before {
+    content: ""; display: inline-block; width: 12px; margin-right: 4px; vertical-align: middle;
+    border-top: 2px solid currentColor;
+  }
+  #sleep-planner .sp-chart-legend span:last-child::before { border-top-style: dashed; }
+  #sleep-planner .sp-crossing-ring, #sleep-planner .sp-crossing-center { stroke-linecap: round; }
+  #sleep-planner .sp-crossing-ring { stroke: var(--sp-ink); stroke-width: 10; }
+  #sleep-planner .sp-crossing-center { stroke: var(--sp-panel); stroke-width: 6; }
+  #sleep-planner .sp-crossing-label { margin: 6px 0 9px; font-variant-numeric: tabular-nums; }
+  #sleep-planner .sp-chart .sp-axis { display: grid; grid-template-rows: minmax(0, 1fr); }
+  #sleep-planner .sp-axis-candy { text-align: right; }
+  #sleep-planner .sp-axis-tick { position: relative; grid-area: 1 / 1; align-self: start; top: var(--tick-top); transform: translateY(-50%); line-height: 1; white-space: nowrap; }
+  #sleep-planner .sp-axis-tick-anchor { font-weight: 750; }
+  #sleep-planner [hidden] { display: none !important; }
+  @container (max-width: 590px) {
+    #sleep-planner .sp-layout { gap: 12px; }
+    #sleep-planner #total-shards { font-size: clamp(25px, 7.6cqw, 43px); }
+    #sleep-planner .sp-settings input, #sleep-planner .sp-settings select { font-size: 16px; }
+  }
+  #sleep-planner .ep-page { display:grid; gap:12px; }
+  #sleep-planner .ep-page h1 { margin:0; font-size:24px; }
+  #sleep-planner .ep-page h3 { margin:0; font-size:15px; overflow-wrap:anywhere; }
+  #sleep-planner .ep-page form, #sleep-planner .ep-list, #sleep-planner #shared-stock { display:grid; gap:12px; }
+  #sleep-planner .ep-fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; align-items:end; }
+  #sleep-planner .ep-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  #sleep-planner .ep-pokemon .ep-heading { margin-bottom:0; }
+  #sleep-planner .ep-actions { display:flex; flex-wrap:wrap; gap:6px; }
+  #sleep-planner .ep-page button { min-height:36px; border:1px solid var(--sp-line); background:var(--sp-highlight); color:var(--sp-green); padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+  #sleep-planner .ep-page button:disabled { opacity:.55; cursor:default; }
+  #sleep-planner .ep-save-fields button { min-height:40px; }
+  #sleep-planner .ep-totals { padding:16px 18px; }
+  #sleep-planner .ep-total-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; }
+  #sleep-planner .ep-total-grid span { display:block; font-size:12px; color:#e1f0e2; }
+  #sleep-planner .ep-total-grid strong { display:block; font-size:clamp(17px,4.5cqw,31px); color:var(--sp-gold); font-variant-numeric:tabular-nums; }
+  #sleep-planner #event-status { margin-top:9px; font-size:12px; }
+  #sleep-planner .ep-row-result { font-weight:700; border-top:1px solid var(--sp-line); padding-top:8px; overflow-wrap:anywhere; }
+  #sleep-planner .ep-stock summary { display:list-item; }
+  #sleep-planner .ep-stock[open] > summary { margin-bottom:8px; }
+  #sleep-planner .ep-stock fieldset, #sleep-planner [data-exchanges] fieldset { margin-top:8px; }
+  #sleep-planner .ep-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  #sleep-planner .ep-family-stock { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  @container (max-width: 650px) {
+    #sleep-planner .ep-fields, #sleep-planner .ep-family-stock { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #sleep-planner .ep-totals { padding:13px; }
+    #sleep-planner .ep-total-grid { gap:6px; }
+    #sleep-planner .ep-total-grid strong { font-size:clamp(14px,4.8cqw,26px); }
+  }
+</style>
+</head>
+<body>
+<main id="sleep-planner">
+  <header class="sp-header">
+    <div class="sp-brand"><span class="sp-brand-icon" aria-hidden="true">◒</span> ポケスリ育成プランナー</div>
+    <nav class="sp-navigation" aria-label="育成ツール"><a href="./index.html">1匹の育成</a><a href="./event.html" aria-current="page">イベント配分</a></nav>
+  </header>
+  <div class="sp-page ep-page">
+    <h1>イベント配分</h1>
+    <form id="event-form">
+      <section class="sp-settings ep-settings" aria-label="プラン設定">
+        <div class="ep-fields">
+          <label>ブースト設定 <select id="mode"><option value="mini">ミニアメブースト</option><option value="holiday">アメブースト</option></select></label>
+          <label>残り日数（今日を含む） <input id="days" type="number" min="0" max="365" inputmode="numeric" required></label>
+          <label>今日の使用済み枠 <input id="used-today" type="number" min="0" max="500" inputmode="numeric" placeholder="0"></label>
+          <label>かけら予算 <input id="shard-budget" type="number" min="0" max="999999999" inputmode="numeric" placeholder="指定なし"></label>
+        </div>
+        <div class="ep-fields ep-save-fields">
+          <label>プラン名 <input id="plan-name" type="text" maxlength="80" placeholder="2026 アメブースト"></label>
+          <button type="button" id="save-plan">プランを保存</button>
+          <label>保存したプラン <select id="saved-plans"></select></label>
+          <div class="ep-actions"><button type="button" id="open-plan">開く</button><button type="button" id="new-plan">新規</button></div>
+        </div>
+        <p id="save-status" class="sp-note" role="status" hidden></p>
+      </section>
+      <section class="sp-result ep-totals" aria-labelledby="event-result-title">
+        <h2 id="event-result-title">配分合計</h2>
+        <div class="ep-total-grid">
+          <div><span>ブースト枠の残り</span><strong id="total-quota"></strong><small id="quota-usage"></small></div>
+          <div><span>消費アメ数合計</span><strong id="total-candy"></strong></div>
+          <div><span>必要なゆめのかけら合計</span><strong id="total-shards"></strong></div>
+        </div>
+        <p id="event-status" role="status" hidden></p>
+      </section>
+      <section aria-labelledby="pokemon-title">
+        <div class="ep-heading"><h2 id="pokemon-title">育てるポケモン</h2><button id="add-pokemon" type="button">＋ ポケモンを追加</button></div>
+        <datalist id="event-species"></datalist>
+        <div id="pokemon-list" class="ep-list"></div>
+      </section>
+      <details class="sp-settings ep-stock" id="stock-section">
+        <summary>共有するアメ在庫</summary>
+        <p class="sp-note">ここで在庫を入力し、各ポケモンの「交換に使うアメ」で配分します。空欄の在庫は上限を指定しません。</p>
+        <div id="shared-stock"></div>
+      </details>
+    </form>
+    <details class="sp-sources">
+      <summary>計算条件と出典</summary>
+      <p>各ポケモンにブーストを先に使い、目標までの残りを通常アメで計算します。指定したブースト数が目標に必要な数を超える場合は、実際に使う個数だけを共有枠から引きます。</p>
+      <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wiki.pokesleep.com/ja/candy">アメの換算</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">アメブースト</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a></p>
+    </details>
+  </div>
+</main>
+<template id="pokemon-template">
+  <section class="sp-settings ep-pokemon">
+    <div class="ep-heading"><h3 data-heading>ポケモン</h3><button type="button" data-remove>削除</button></div>
+    <div class="ep-fields">
+      <label>ポケモンの種族 <input data-field="species" type="search" list="event-species" maxlength="48" autocomplete="off" placeholder="種族名で検索"></label>
+      <label>必要EXPタイプ <select data-field="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
+      <label>EXP補正（性格） <select data-field="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
+      <label>ブーストに使うアメ <input data-field="boost" type="number" min="0" max="99999" inputmode="numeric" required></label>
+      <label>現在のレベル <input data-field="start" type="number" min="1" max="70" inputmode="numeric" required></label>
+      <label>目標のレベル <input data-field="goal" type="number" min="1" max="70" inputmode="numeric" required></label>
+      <label>次のレベルまであと（EXP） <input data-field="remaining" type="number" min="1" inputmode="numeric" placeholder="任意"></label>
+    </div>
+    <p class="ep-row-result" data-result></p>
+    <details>
+      <summary>交換に使うアメ</summary>
+      <div class="ep-fields">
+        <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
+        <label>対象のタイプ <select data-field="element"></select></label>
+      </div>
+      <div data-exchanges></div>
+    </details>
+  </section>
+</template>
+<script id="game-data" type="application/json">
+{"growth":[[0,0,0,0],[54,81,97,119],[71,107,128,156],[108,162,194,238],[128,192,231,282],[164,246,295,361],[202,303,364,444],[244,366,439,537],[274,411,493,603],[315,472,567,693],[345,518,621,759],[376,564,677,827],[407,610,732,895],[419,629,755,922],[429,643,772,944],[440,660,792,968],[454,681,817,999],[469,704,844,1032],[483,724,870,1063],[497,746,894,1093],[515,772,927,1133],[537,806,967,1181],[558,837,1004,1228],[579,868,1042,1274],[600,900,1080,1320],[622,933,1120,1368],[643,965,1157,1415],[665,997,1197,1463],[686,1029,1235,1509],[708,1062,1275,1558],[729,1094,1312,1604],[748,1122,1346,1646],[766,1149,1379,1685],[785,1177,1413,1727],[803,1205,1445,1767],[821,1231,1478,1806],[839,1259,1510,1846],[857,1285,1543,1885],[875,1313,1575,1925],[893,1339,1607,1965],[910,1365,1638,2002],[928,1392,1671,2042],[945,1418,1701,2079],[963,1444,1733,2119],[980,1470,1764,2156],[997,1496,1795,2193],[1015,1522,1827,2233],[1032,1548,1857,2270],[1049,1574,1889,2308],[1066,1599,1918,2345],[1362,2042,2451,2996],[1562,2344,2813,3436],[1747,2620,3145,3843],[1946,2919,3501,4281],[2195,3293,3952,4829],[2279,3419,4102,5014],[2404,3606,4327,5289],[2533,3800,4559,5573],[2666,3999,4799,5865],[2806,4209,5051,6173],[2865,4298,5157,6303],[2922,4383,5260,6428],[2977,4466,5359,6549],[3029,4544,5452,6664],[3077,4616,5539,6769],[3095,4642,5571,6809],[3116,4674,5609,6855],[3144,4716,5659,6971],[3189,4784,5741,7015],[3255,4882,5859,7161]],"cost":[14,18,22,27,30,34,39,44,48,50,52,53,56,59,62,66,68,71,74,78,81,85,88,92,95,100,105,111,117,122,126,130,136,143,151,160,167,174,184,192,201,211,221,227,236,250,264,279,295,309,323,338,356,372,391,437,486,538,593,651,698,750,804,866,932,1004,1084,1173,1272],"species":{"アゴジムシ":0,"アチゲータ":0,"アチャモ":0,"アブソル":0,"アブリボン":0,"アブリー":0,"アリゲイツ":0,"アルクジラ":0,"アーボ":0,"アーボック":0,"イシズマイ":0,"イシツブテ":0,"イワパレス":0,"イワーク":0,"イーブイ":0,"イーブイ(ハロウィン)":0,"イーブイ(ホリデー)":0,"ウインディ":0,"ウインディ(ヒスイ)":0,"ウェルカモ":0,"ウェーニバル":0,"ウォーグル":0,"ウソッキー":0,"ウソハチ":0,"ウッウ":0,"ウツドン":0,"ウツボット":0,"ウパー":0,"ウパー(パルデア)":0,"エルフーン":0,"エルレイド":0,"エレズン":0,"エンテイ":2,"エンペルト":0,"エーフィ":0,"オコリザル":0,"オンバット":0,"オンバーン":0,"オーダイル":0,"カイリュー":1,"カイロス":0,"カゲボウズ":0,"カヌチャン":0,"カメックス":0,"カメール":0,"カモネギ":0,"カラカラ":0,"ガチゴラス":0,"ガラガラ":0,"ガルーラ":0,"ガーディ":0,"ガーディ(ヒスイ)":0,"キテルグマ":0,"キモリ":0,"キャタピー":0,"キュウコン":0,"キュウコン(アローラ)":0,"キュワワー":0,"キルリア":0,"クチート":0,"クレセリア":2,"クワガノン":0,"クワッス":0,"グレイシア":0,"グレッグル":0,"ケッキング":0,"ゲンガー":0,"コイル":0,"ココドラ":0,"コダック":0,"コドラ":0,"コモルー":1,"コラッタ":0,"コリンク":0,"ゴウカザル":0,"ゴクリン":0,"ゴルダック":0,"ゴローニャ":0,"ゴローン":0,"ゴース":0,"ゴースト":0,"サナギラス":1,"サンダース":0,"サンド":0,"サンドパン":0,"サーナイト":0,"シャワーズ":0,"ジジーロン":0,"ジバコイル":0,"ジュカイン":0,"ジュプトル":0,"ジュペッタ":0,"スイクン":2,"ストリンダー(ハイ)":0,"ストリンダー(ロー)":0,"ゼニガメ":0,"ソーナノ":0,"ソーナンス":0,"タツベイ":1,"タマゲタケ":0,"タマザラシ":0,"タマザラシ(ホリデー)":0,"ダグトリオ":0,"ダークライ":3,"チコリータ":0,"チゴラス":0,"チルタリス":0,"チルット":0,"ツボツボ":0,"ディグダ":0,"デカヌチャン":0,"デデンネ":0,"デリバード":0,"デルビル":0,"デンヂムシ":0,"デンリュウ":0,"トゲキッス":0,"トゲチック":0,"トゲデマル":0,"トゲピー":0,"トドグラー":0,"トドゼルガ":0,"トランセル":0,"ドオー":0,"ドクロッグ":0,"ドダイトス":0,"ドンカラス":0,"ドードリオ":0,"ドードー":0,"ナエトル":0,"ナカヌチャン":0,"ナックラー":0,"ナマケロ":0,"ニャオハ":0,"ニャローテ":0,"ニャース":0,"ニューラ":0,"ニンフィア":0,"ヌイコグマ":0,"ヌオー":0,"ヌマクロー":0,"ネイティ":0,"ネイティオ":0,"ハガネール":0,"ハクリュー":1,"ハピナス":0,"ハヤシガメ":0,"ハルクジラ":0,"バクフーン":0,"バケッチャ(おおだま)":0,"バケッチャ(こだま)":0,"バケッチャ(ちゅうだま)":0,"バケッチャ(ギガだま)":0,"バシャーモ":0,"バタフリー":0,"バリヤード":0,"バンギラス":1,"パモ":0,"パモット":0,"パンプジン(おおだま)":0,"パンプジン(こだま)":0,"パンプジン(ちゅうだま)":0,"パンプジン(ギガだま)":0,"パーモット":0,"ヒコザル":0,"ヒトカゲ":0,"ヒノアラシ":0,"ビブラーバ":0,"ピィ":0,"ピカチュウ":0,"ピカチュウ(キャプテン)":0,"ピカチュウ(ハロウィン)":0,"ピカチュウ(ホリデー)":0,"ピクシー":0,"ピチュー":0,"ピッピ":0,"ピンプク":0,"フシギソウ":0,"フシギダネ":0,"フシギバナ":0,"フライゴン":0,"フワライド":0,"フワンテ":0,"ブラッキー":0,"ブースター":0,"プクリン":0,"ププリン":0,"プラスル":0,"プリン":0,"ヘラクロス":0,"ヘルガー":0,"ベイリーフ":0,"ペルシアン":0,"ホゲータ":0,"ボスゴドラ":0,"ボーマンダ":1,"ポッタイシ":0,"ポッチャマ":0,"マイナン":0,"マグマラシ":0,"マスカーニャ":0,"マダツボミ":0,"マニューラ":0,"マネネ":0,"マルノーム":0,"マンキー":0,"ミカルゲ":0,"ミズゴロウ":0,"ミニリュウ":1,"ミミッキュ":0,"ミュウ":3,"ミュウツー":2,"ムウマ":0,"ムウマージ":0,"ムシャーナ":0,"ムンナ":0,"メガニウム":0,"メタモン":0,"メリープ":0,"モウカザル":0,"モココ":0,"モスノウ":0,"モロバレル":0,"モンメン":0,"ヤドキング":0,"ヤドラン":0,"ヤドン":0,"ヤミカラス":0,"ヤミラミ":0,"ヤルキモノ":0,"ユキカブリ":0,"ユキノオー":0,"ユキハミ":0,"ヨーギラス":1,"ライコウ":2,"ライチュウ":0,"ラウドボーン":0,"ラグラージ":0,"ラッキー":0,"ラッタ":0,"ラティアス":2,"ラティオス":2,"ラルトス":0,"リオル":0,"リザード":0,"リザードン":0,"リーフィア":0,"ルカリオ":0,"ルクシオ":0,"ルチャブル":0,"レアコイル":0,"レントラー":0,"ロコン":0,"ロコン(アローラ)":0,"ワカシャモ":0,"ワシボン":0,"ワニノコ":0}}
+</script>
+<script>
+"use strict";
+
+function makePlanner(data) {
+  const maxLevel = data.growth.length;
+  const experience = [[40, 47, 33], [35, 41, 29], [25, 30, 21]];
+  const thresholds = data.growth[0].map((_, type) => {
+    let total = 0;
+    return data.growth.map((row) => (total += row[type]));
+  });
+
+  function compareKeys(a, b, keys) {
+    for (const key of keys) {
+      const difference = a[key] - b[key];
+      if (difference !== 0) return difference;
+    }
+    return 0;
+  }
+
+  function best(plans, keys) {
+    return plans.reduce((choice, plan) => !choice || compareKeys(plan, choice, keys) < 0 ? plan : choice, null);
+  }
+
+  function axisStep(range) {
+    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, range) / 3)));
+    return ([1, 2, 5, 10].find((n) => n * power >= range / 4) ?? 10) * power;
+  }
+
+  function chartAxis(values) {
+    const minimum = Math.min(...values);
+    const maximum = Math.max(...values);
+    const step = axisStep(maximum - minimum);
+    const low = Math.floor(minimum / step) * step;
+    let high = Math.max(Math.ceil(maximum / step) * step, low + 2 * step);
+    if (Math.round((high - low) / step) % 2 === 1) high += step;
+    return { low, high, y: (value) => 100 - (value - low) / (high - low) * 95 };
+  }
+
+  function chartBalance(plans, candidates, axes) {
+    const gaps = plans.map((plan) => axes.candy.y(plan.candy) - axes.shards.y(plan.shards));
+    const crossings = [];
+    for (let index = 0; index < gaps.length; index++) {
+      const gap = gaps[index];
+      const next = gaps[index + 1];
+      if (Math.abs(gap) < 1e-9) crossings.push(index);
+      else if (gap * next < 0) crossings.push(index + gap / (gap - next));
+    }
+    function distance(plan) {
+      if (!crossings.length) return Math.abs(gaps[plan.boosted]);
+      return Math.min(...crossings.map((crossing) => Math.abs(plan.boosted - crossing)));
+    }
+    return candidates.reduce((a, b) => {
+      const difference = distance(b) - distance(a);
+      const tiebreaker = compareKeys(b, a, ["shards", "candy", "boosted"]);
+      return difference < -1e-9 || (Math.abs(difference) <= 1e-9 && tiebreaker < 0) ? b : a;
+    });
+  }
+
+  function relativeChart(plans, balance) {
+    if (plans.length === 1) return null;
+    const percent = (key, value) => 100 * (value / balance[key]);
+    const axis = chartAxis(plans.flatMap((plan) => [percent("candy", plan.candy), percent("shards", plan.shards)]));
+    const y = (key, value) => axis.y(percent(key, value));
+    const balanceY = axis.y(100);
+    function ticks(key) {
+      const low = axis.low * balance[key] / 100;
+      const high = axis.high * balance[key] / 100;
+      const step = axisStep(high - low);
+      const labels = [{ value: balance[key], y: balanceY, anchor: true }];
+      for (let value = Math.ceil(low / step) * step; value <= high; value += step) {
+        const height = y(key, value);
+        if (Math.abs(height - balanceY) >= 14) labels.push({ value, y: height, anchor: false });
+      }
+      return labels.sort((a, b) => a.y - b.y);
+    }
+    return {
+      balanceY, y, ticks: { candy: ticks("candy"), shards: ticks("shards") },
+    };
+  }
+
+  function levelFor(type, xp) {
+    const table = thresholds[type];
+    let lo = 0;
+    let hi = table.length;
+    while (lo + 1 < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (table[mid] <= xp) lo = mid;
+      else hi = mid;
+    }
+    return lo + 1;
+  }
+
+  function nextXp(type, level) {
+    const table = thresholds[type];
+    return level < maxLevel ? table[level] - table[level - 1] : 0;
+  }
+
+  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
+    candyBudget = Infinity, shardBudget = Infinity }) {
+    const table = thresholds[type];
+    const startXp = start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
+    const targetXp = table[goal - 1];
+
+    function spend(xp, maxCandy, maxShards, boost) {
+      let candy = 0;
+      let shards = 0;
+      let level = levelFor(type, xp);
+      // Within a level, the price and EXP per candy stay constant.
+      while (xp < targetXp && candy < maxCandy) {
+        const band = level < 25 ? 0 : level < 30 ? 1 : 2;
+        const gain = experience[band][nature] * (boost ? xpMultiplier : 1);
+        const price = data.cost[level - 1] * (boost ? shardMultiplier : 1);
+        const count = Math.min(
+          Math.ceil((table[level] - xp) / gain),
+          maxCandy - candy,
+          Math.floor((maxShards - shards) / price),
+        );
+        if (count < 1) break;
+        xp += count * gain;
+        candy += count;
+        shards += count * price;
+        level = levelFor(type, xp);
+      }
+      return { xp, candy, shards, level };
+    }
+
+    function planFor(prefix, normal) {
+      return {
+        boosted: prefix.candy, boostShards: prefix.shards, boostLevel: prefix.level,
+        normal: normal.candy, normalShards: normal.shards, endLevel: normal.level,
+        candy: prefix.candy + normal.candy, shards: prefix.shards + normal.shards,
+        gained: normal.xp - startXp, xp: normal.xp, missingXp: Math.max(0, targetXp - normal.xp),
+      };
+    }
+
+    const plans = [];
+    let reachable = null;
+    let prefix = { xp: startXp, candy: 0, shards: 0, level: start };
+    for (;;) {
+      const plan = planFor(prefix, spend(prefix.xp, Infinity, Infinity, false));
+      plan.affordable = plan.candy <= candyBudget && plan.shards <= shardBudget;
+      plans.push(plan);
+      if (prefix.candy >= boostLimit || prefix.xp >= targetXp) break;
+      const next = spend(prefix.xp, 1, Infinity, true);
+      prefix = { xp: next.xp, level: next.level, candy: prefix.candy + 1, shards: prefix.shards + next.shards };
+    }
+    const feasible = plans.filter((plan) => plan.affordable);
+    if (feasible.length === 0) {
+      prefix = { xp: startXp, candy: 0, shards: 0, level: start };
+      for (;;) {
+        const normal = spend(prefix.xp, candyBudget - prefix.candy, shardBudget - prefix.shards, false);
+        const plan = planFor(prefix, normal);
+        if (!reachable || plan.xp > reachable.xp ||
+            (plan.xp === reachable.xp && compareKeys(plan, reachable, ["shards", "candy", "boosted"]) < 0)) {
+          reachable = plan;
+        }
+        if (prefix.candy >= boostLimit || prefix.candy >= candyBudget || prefix.xp >= targetXp) break;
+        const next = spend(prefix.xp, 1, shardBudget - prefix.shards, true);
+        if (next.candy === 0) break;
+        prefix = { xp: next.xp, level: next.level, candy: prefix.candy + 1, shards: prefix.shards + next.shards };
+      }
+    }
+    const nextLevel = Math.min(maxLevel, reachable?.endLevel + 1 || goal);
+    const xpToNext = reachable ? Math.max(0, table[nextLevel - 1] - reachable.xp) : 0;
+    const candidates = feasible.length ? feasible : plans;
+    const axes = {
+      candy: chartAxis(plans.map((plan) => plan.candy)),
+      shards: chartAxis(plans.map((plan) => plan.shards)),
+    };
+    const balance = chartBalance(plans, candidates, axes);
+    return {
+      plans, chart: relativeChart(plans, balance), reachable, xpToNext,
+      choices: {
+        shards: best(candidates, ["shards", "candy", "boosted"]),
+        balance,
+        candy: best(candidates, ["candy", "shards", "boosted"]),
+      },
+      fewestCandy: best(plans, ["candy", "shards", "boosted"]),
+      fewestShards: best(plans, ["shards", "candy", "boosted"]),
+    };
+  }
+
+  return { maxLevel, nextXp, simulate };
+}
+
+if (typeof module !== "undefined") module.exports = { makePlanner };
+</script>
+<script>
+"use strict";
+
+(() => {
+  const byId = (id) => document.getElementById(id);
+  const write = (id, value) => { byId(id).textContent = value; };
+  const form = byId("event-form");
+  const list = byId("pokemon-list");
+  const data = JSON.parse(byId("game-data").textContent);
+  const engine = makePlanner(data);
+  const format = new Intl.NumberFormat("ja-JP").format;
+  const storageKey = "sleep-candy-planner:event-plans:v1";
+  const elements = "ノーマル ほのお みず でんき くさ こおり かくとう どく じめん ひこう エスパー むし いわ ゴースト ドラゴン あく はがね フェアリー".split(" ");
+  const sizes = ["S", "M", "L"];
+  const rates = { handy: [3, 20, 100], typed: [4, 25, 125] };
+  const modifiers = { mini: { limit: 50, shards: 4 }, holiday: { limit: 500, shards: 5 } };
+  const names = { handy: "ばんのうアメ", typed: "タイプのアメ" };
+  const controlIds = { "mode": "mode", "days": "days", "used-today": "usedToday", "shard-budget": "shardBudget", "plan-name": "name" };
+  const createId = () => crypto.randomUUID?.() ?? String(Date.now()) + Math.random();
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  let species = data.species;
+  let stockGroupsSignature;
+  let storage = { draft: null, plans: [] };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved?.plans)) storage = saved;
+  } catch {
+    // A fresh plan can still be calculated.
+  }
+  const freshRow = () => ({
+    id: createId(), species: "", family: "", element: "", type: "0", nature: "0", start: "30",
+    goal: "50", remaining: "", boost: "0", exchange: { handy: ["", "", ""], typed: ["", "", ""] },
+  });
+  const freshPlan = () => ({
+    id: null, name: "", mode: "mini", days: "7", usedToday: "", shardBudget: "",
+    rows: [freshRow()], stock: {},
+  });
+  let plan = storage.draft ?? freshPlan();
+
+  function status(message) {
+    byId("save-status").hidden = !message;
+    write("save-status", message);
+  }
+
+  function persist() {
+    storage.draft = plan;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(storage));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function option(text, value) {
+    const element = document.createElement("option");
+    element.textContent = text;
+    element.value = value;
+    return element;
+  }
+
+  function updateSpecies(catalog) {
+    species = catalog;
+    const names = Object.keys(species).sort((a, b) => a.localeCompare(b, "ja"));
+    byId("event-species").replaceChildren(...names.map((name) => option(name, name)));
+  }
+  updateSpecies(species);
+  if (location.protocol !== "file:") {
+    fetch("./species.json", { signal: AbortSignal.timeout(8000) })
+      .then((res) => res.ok ? res.json() : null)
+      .then((catalog) => {
+        if (catalog && typeof catalog === "object" && !Array.isArray(catalog)) {
+          const verified = Object.entries(catalog).filter(([name, type]) =>
+            name.length > 0 && name.length <= 48 && Number.isInteger(type) && type >= 0 && type <= 3);
+          updateSpecies({ ...data.species, ...Object.fromEntries(verified) });
+        }
+      }).catch(() => {});
+  }
+
+  function updateSavedList() {
+    const select = byId("saved-plans");
+    select.replaceChildren(option("選択してください", ""),
+      ...storage.plans.map((saved) => option(saved.name, saved.id)));
+    select.value = plan.id ?? "";
+    byId("open-plan").disabled = !select.value;
+  }
+
+  function countField(label, value, tags) {
+    const wrapper = document.createElement("label");
+    wrapper.textContent = label;
+    const field = document.createElement("input");
+    Object.assign(field, { type: "number", min: "0", max: "9999", inputMode: "numeric", value, placeholder: "—" });
+    Object.assign(field.dataset, tags);
+    wrapper.append(field);
+    return wrapper;
+  }
+
+  function stockGroup(title, inputs) {
+    const group = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = title;
+    const fields = document.createElement("div");
+    fields.className = "ep-counts";
+    fields.append(...inputs);
+    group.append(legend, fields);
+    return group;
+  }
+
+  function renderRow(row) {
+    const node = byId("pokemon-template").content.firstElementChild.cloneNode(true);
+    node.dataset.row = row.id;
+    node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
+      ...elements.map((element) => option(element, element)));
+    for (const field of node.querySelectorAll("[data-field]")) field.value = row[field.dataset.field];
+    const exchange = node.querySelector("[data-exchanges]");
+    for (const key of ["handy", "typed"]) {
+      exchange.append(stockGroup(names[key], sizes.map((size, index) => countField(
+        size + "（×" + rates[key][index] + "）", row.exchange[key][index], { exchange: key, size: index },
+      ))));
+    }
+    node.querySelector("[data-remove]").addEventListener("click", () => {
+      plan.rows = plan.rows.filter((entry) => entry.id !== row.id);
+      node.remove();
+      changed();
+    });
+    return node;
+  }
+
+  function familyName(row) {
+    return (row.family.trim() || row.species.trim()).normalize("NFKC");
+  }
+
+  function renderStocks() {
+    const types = [...new Set(plan.rows.map((row) => row.element).filter(Boolean))];
+    const families = [...new Set(plan.rows.map(familyName).filter(Boolean))];
+    const signature = JSON.stringify([types, families]);
+    if (signature === stockGroupsSignature) return;
+    stockGroupsSignature = signature;
+    const root = byId("shared-stock");
+    const handy = stockGroup("ばんのうアメ", sizes.map((size, index) =>
+      countField(size, plan.stock["handy:" + index] ?? "", { stock: "handy:" + index })));
+    const typed = types.map((type) => stockGroup(type + "タイプのアメ", sizes.map((size, index) => {
+      const key = "type:" + type + ":" + index;
+      return countField(size, plan.stock[key] ?? "", { stock: key });
+    })));
+    const dedicated = document.createElement("div");
+    dedicated.className = "ep-family-stock";
+    for (const family of families) {
+      const key = "family:" + family;
+      dedicated.append(countField(family + "のアメ", plan.stock[key] ?? "", { stock: key }));
+    }
+    root.replaceChildren(handy, ...typed, dedicated);
+  }
+
+  function calculate() {
+    const warnings = [];
+    let invalid = false;
+    let candy = 0;
+    let boosted = 0;
+    let shards = 0;
+    const usage = new Map();
+    const familyUse = new Map();
+    const tally = (key, count) => usage.set(key, (usage.get(key) ?? 0) + count);
+    const event = modifiers[plan.mode];
+    const rawLimit = event.limit * Number(plan.days);
+    const usedToday = Number(plan.usedToday);
+    byId("used-today").max = event.limit;
+    const quota = Math.max(0, rawLimit - usedToday);
+    for (const [index, row] of plan.rows.entries()) {
+      const node = list.children[index];
+      const title = row.species.trim() || "ポケモン " + (index + 1);
+      node.querySelector("[data-heading]").textContent = title;
+      const output = node.querySelector("[data-result]");
+      const type = Number(row.type);
+      const start = Number(row.start);
+      const goal = Number(row.goal);
+      const remainingField = node.querySelector('[data-field="remaining"]');
+      const nextXp = start >= 1 && start <= engine.maxLevel ? engine.nextXp(type, start) : 0;
+      remainingField.disabled = start === engine.maxLevel;
+      remainingField.max = nextXp || 99999;
+      if ([...node.querySelectorAll("input")].some((field) => !field.validity.valid) || start > goal) {
+        output.textContent = "レベル・EXP・アメ数を確認してください。";
+        invalid = true;
+        continue;
+      }
+      let conversion = 0;
+      for (const key of ["handy", "typed"]) {
+        for (const [size, quantity] of row.exchange[key].entries()) {
+          const count = Number(quantity);
+          if (!count) continue;
+          if (key === "typed" && !row.element) {
+            warnings.push(title + "の対象タイプを指定してください");
+            continue;
+          }
+          tally((key === "handy" ? "handy:" : "type:" + row.element + ":") + size, count);
+          conversion += count * rates[key][size];
+        }
+      }
+      const result = engine.simulate({
+        type, nature: Number(row.nature), start, goal,
+        remaining: !row.remaining || remainingField.disabled ? null : Number(row.remaining),
+        boostLimit: Number(row.boost), xpMultiplier: 2, shardMultiplier: event.shards,
+      }).plans.at(-1);
+      candy += result.candy;
+      boosted += result.boosted;
+      shards += result.shards;
+      const family = familyName(row);
+      if (family) {
+        const shared = familyUse.get(family) ?? { candy: 0, conversion: 0 };
+        shared.candy += result.candy;
+        shared.conversion += conversion;
+        familyUse.set(family, shared);
+      }
+      output.textContent = "ブースト " + format(result.boosted) + " 個 → Lv." + result.boostLevel +
+        " ／ 通常 " + format(result.normal) + " 個 → Lv." + result.endLevel + " ／ かけら " + format(result.shards);
+    }
+    for (const [family, totals] of familyUse) {
+      tally("family:" + family, Math.max(0, totals.candy - totals.conversion));
+    }
+    for (const [key, count] of usage) {
+      const inStock = plan.stock[key];
+      if (inStock === "" || inStock === undefined || count <= Number(inStock)) continue;
+      const parts = key.split(":");
+      const name = parts[0] === "handy" ? "ばんのうアメ" + sizes[Number(parts[1])]
+        : parts[0] === "family" ? key.slice(7) + "のアメ" : parts[1] + "タイプのアメ" + sizes[Number(parts[2])];
+      warnings.push(name + "が " + format(count - Number(inStock)) + " 個不足");
+    }
+    invalid ||= [...form.querySelectorAll("input")].some((field) => !field.validity.valid);
+    const remaining = quota - boosted;
+    write("total-quota", invalid ? "—" : remaining < 0 ? format(-remaining) + " 個超過" : format(remaining) + " 個");
+    write("quota-usage", invalid ? "" : format(boosted) + " ／ " + format(quota) + " 個");
+    write("total-candy", invalid ? "—" : format(candy) + " 個");
+    write("total-shards", invalid ? "—" : format(shards));
+    if (plan.shardBudget !== "" && shards > Number(plan.shardBudget)) {
+      warnings.push("かけら予算を " + format(shards - Number(plan.shardBudget)) + " 超過");
+    }
+    const message = invalid ? "入力範囲を確認してください。" : warnings.join(" ／ ");
+    byId("event-status").hidden = !message;
+    write("event-status", message);
+  }
+
+  function renderPlan() {
+    for (const [id, key] of Object.entries(controlIds)) byId(id).value = plan[key];
+    list.replaceChildren(...plan.rows.map(renderRow));
+    stockGroupsSignature = undefined;
+    renderStocks();
+    updateSavedList();
+    calculate();
+  }
+
+  function changed() {
+    renderStocks();
+    calculate();
+    const stored = persist();
+    if (!stored) status("このブラウザに保存できません。");
+    else if (plan.id) status("保存済みプランに反映するには「プランを保存」を押してください。");
+    else status("");
+  }
+
+  form.addEventListener("input", (event) => {
+    const field = event.target;
+    const node = field.closest("[data-row]");
+    if (node) {
+      const row = plan.rows.find((entry) => entry.id === node.dataset.row);
+      if (field.dataset.exchange) {
+        row.exchange[field.dataset.exchange][field.dataset.size] = field.value;
+      } else {
+        row[field.dataset.field] = field.value;
+        if (field.dataset.field === "species") {
+          const name = field.value.normalize("NFKC").trim();
+          if (Object.hasOwn(species, name)) {
+            row.type = String(species[name]);
+            node.querySelector('[data-field="type"]').value = row.type;
+          }
+        }
+      }
+    } else if (field.dataset.stock) {
+      plan.stock[field.dataset.stock] = field.value;
+    } else if (Object.hasOwn(controlIds, field.id)) {
+      plan[controlIds[field.id]] = field.value;
+    } else {
+      return;
+    }
+    changed();
+  });
+  form.addEventListener("submit", (event) => event.preventDefault());
+  byId("add-pokemon").addEventListener("click", () => {
+    const row = freshRow();
+    plan.rows.push(row);
+    const element = renderRow(row);
+    list.append(element);
+    changed();
+    element.querySelector('[data-field="species"]').focus();
+  });
+  byId("saved-plans").addEventListener("input", () => {
+    byId("open-plan").disabled = !byId("saved-plans").value;
+  });
+  byId("open-plan").addEventListener("click", () => {
+    const found = storage.plans.find((entry) => entry.id === byId("saved-plans").value);
+    if (!found) return;
+    plan = clone(found);
+    renderPlan();
+    persist();
+    status("「" + plan.name + "」を開きました。");
+  });
+  byId("new-plan").addEventListener("click", () => {
+    plan = freshPlan();
+    renderPlan();
+    persist();
+    status("");
+    byId("plan-name").focus();
+  });
+  byId("save-plan").addEventListener("click", () => {
+    const name = byId("plan-name").value.trim();
+    if (!name) {
+      status("プラン名を入力してください。");
+      byId("plan-name").focus();
+      return;
+    }
+    if (storage.plans.some((entry) => entry.name === name && entry.id !== plan.id)) {
+      status("同じ名前のプランがあります。別の名前を指定するか、保存したプランを開いてください。");
+      return;
+    }
+    plan.name = name;
+    byId("plan-name").value = name;
+    const previous = storage.plans.findIndex((entry) => entry.id === plan.id);
+    plan.id ??= createId();
+    if (previous < 0) storage.plans.push(clone(plan));
+    else storage.plans[previous] = clone(plan);
+    updateSavedList();
+    status(persist() ? "「" + name + "」を保存しました。" : "このブラウザに保存できません。");
+  });
+  renderPlan();
+})();
+</script>
+</body>
+</html>

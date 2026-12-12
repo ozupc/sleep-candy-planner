@@ -102,7 +102,10 @@
   body { margin: 0; }
   #sleep-planner { max-width: 1180px; margin: 0 auto; border-radius: 0; }
   #sleep-planner .sp-brand { margin: 0; font-size: 16px; }
-  #sleep-planner .sp-header { padding-block: 15px; }
+  #sleep-planner .sp-header { padding-block: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  #sleep-planner .sp-navigation { display: flex; flex-wrap: wrap; gap: 5px; }
+  #sleep-planner .sp-navigation a { color: var(--sp-green); text-decoration: none; padding: 5px 8px; border-radius: 7px; }
+  #sleep-planner .sp-navigation a[aria-current] { background: var(--sp-highlight); font-weight: 700; }
   #sleep-planner .sp-settings input, #sleep-planner .sp-settings select {
     display: block; width: 100%; min-width: 0; min-height: 40px; margin-top: 4px;
     padding: 6px 8px; color: var(--sp-ink); background: var(--sp-page);
@@ -156,6 +159,7 @@
 <main id="sleep-planner">
   <header class="sp-header">
     <h1 class="sp-brand"><span class="sp-brand-icon" aria-hidden="true">◒</span> ポケスリ育成プランナー</h1>
+    <nav class="sp-navigation" aria-label="育成ツール"><a href="./index.html" aria-current="page">1匹の育成</a><a href="./event.html">イベント配分</a></nav>
   </header>
   <div class="sp-page">
     <div class="sp-layout">
@@ -180,10 +184,10 @@
         </div>
         <label>次のレベルまであと（EXP） <input id="remaining" type="number" inputmode="numeric" min="1" aria-describedby="remaining-note"><span class="sp-note" id="remaining-note">空欄ならレベルが上がった直後</span></label>
         <hr>
-        <label>ブースト設定 <select id="boost"><option value="off">なし</option><option value="holiday">アメブースト</option><option value="mini">ミニアメブースト</option><option value="custom" selected>カスタム</option></select></label>
+        <label>ブースト設定 <select id="boost"><option value="off">なし</option><option value="holiday">アメブースト</option><option value="mini" selected>ミニアメブースト</option><option value="custom">カスタム</option></select></label>
         <div id="boost-fields" class="sp-boost-fields sp-pair">
           <label>EXP倍率 <input id="xp-multiplier" type="number" inputmode="numeric" min="1" max="100" value="2" required></label>
-          <label>かけら倍率 <input id="shard-multiplier" type="number" inputmode="numeric" min="1" max="100" value="6" required></label>
+          <label>かけら倍率 <input id="shard-multiplier" type="number" inputmode="numeric" min="1" max="100" value="4" required></label>
           <label>1日の上限（個） <input id="boost-limit" type="number" inputmode="numeric" min="0" max="99999" value="50" placeholder="無制限"></label>
           <label>残り日数（今日を含む） <input id="boost-days" type="number" inputmode="numeric" min="0" max="365" value="7" required></label>
           <p id="boost-total" class="sp-note sp-boost-total" aria-live="polite"></p>
@@ -193,8 +197,7 @@
           <label>系統のアメ（個） <input id="candy-budget" type="number" inputmode="numeric" min="0" max="9999" placeholder="指定なし"></label>
           <label>使えるかけら <input id="shard-budget" type="number" inputmode="numeric" min="0" max="999999999" placeholder="指定なし"></label>
         </div>
-        <details class="sp-candy-stock">
-          <summary>ばんのうアメ・タイプのアメ</summary>
+        <div class="sp-candy-stock">
           <fieldset>
             <legend>ばんのうアメ</legend>
             <div class="sp-candy-sizes">
@@ -211,7 +214,7 @@
               <label>L（×125） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="125" aria-label="タイプのアメL" placeholder="0"></label>
             </div>
           </fieldset>
-        </details>
+        </div>
         <p id="candy-stock-total" class="sp-note sp-candy-stock-total" aria-live="polite" hidden></p>
         <p id="form-error" class="sp-error" role="alert" hidden></p>
       </form>

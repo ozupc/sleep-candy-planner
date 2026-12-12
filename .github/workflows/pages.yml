@@ -3,7 +3,7 @@ name: Update species and publish
 on:
   push:
     branches: [main]
-    paths: [index.html, scripts/update_species.py, .github/workflows/pages.yml]
+    paths: [index.html, event.html, scripts/update_species.py, .github/workflows/pages.yml]
   schedule:
     # 08:17 JST
     - cron: "17 23 * * *"
@@ -41,7 +41,7 @@ jobs:
             exit 0
           fi
           mkdir pages
-          cp index.html pages/
+          cp index.html event.html pages/
           python3 scripts/update_species.py index.html --export pages/species.json
           echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
