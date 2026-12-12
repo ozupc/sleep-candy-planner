@@ -624,7 +624,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const picker = node.querySelector("[data-form-picker]");
     const select = picker.querySelector("select");
     const info = node.querySelector("[data-exchange-info]");
-    manual.hidden = !!known;
+    manual.hidden = !!known || !(row.species.trim() || row.family || row.element);
     info.hidden = !known;
     picker.hidden = true;
     if (known) {
