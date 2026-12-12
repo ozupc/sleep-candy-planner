@@ -198,7 +198,6 @@
   #sleep-planner .ep-stock fieldset, #sleep-planner [data-exchanges] fieldset { margin-top:8px; }
   #sleep-planner [data-typed-groups] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:0 12px; }
   #sleep-planner .ep-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  #sleep-planner .ep-use-phase { display:block; margin:4px 0 2px; color:var(--sp-muted); font-size:11px; }
   #sleep-planner .ep-stock-used { color:var(--sp-muted); font-size:11px; overflow-wrap:anywhere; }
   #sleep-planner .ep-family-stock { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   @container (max-width: 650px) {
@@ -804,31 +803,19 @@ function attachSpeciesPicker(input, getNames) {
     return group;
   }
 
-  function typedCandyUseGroup(title, element, boosted, normal) {
-    const phases = [["boost", boosted], ["normal", normal]];
-    return stockGroup(title, ...phases.flatMap(([phase, amounts]) => {
-      const heading = document.createElement("small");
-      heading.className = "ep-use-phase";
-      heading.textContent = phaseLabels[phase];
-      const grid = countGrid(sizes.map((size, index) => {
-        const label = size + "（×" + rates.typed[index] + "）";
-        const field = countField(label, amounts[index], { exchange: "typed", element, phase, size: index });
-        field.lastElementChild.setAttribute("aria-label", title + " " + phaseLabels[phase] + " " + label);
-        return field;
-      }));
-      return [heading, grid];
-    }));
+  function mergeSizes(counts, previous) {
+    for (const [index, amount] of previous.entries()) {
+      if (Number(amount)) counts[index] = String(Number(counts[index]) + Number(amount));
+    }
   }
 
   function renderRow(row) {
     const node = byId("pokemon-template").content.firstElementChild.cloneNode(true);
     node.dataset.row = row.id;
     node.open = !row.collapsed;
-    row.normal ??= { dedicated: "", typedByType: {} };
+    row.normal ??= { dedicated: "" };
     if (row.normal.exchange?.handy) {
-      for (const [index, amount] of row.normal.exchange.handy.entries()) {
-        if (Number(amount)) row.exchange.handy[index] = String(Number(row.exchange.handy[index]) + Number(amount));
-      }
+      mergeSizes(row.exchange.handy, row.normal.exchange.handy);
       delete row.normal.exchange;
     }
     node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
@@ -878,7 +865,7 @@ function attachSpeciesPicker(input, getNames) {
   }
 
   function exchangeUses(row, eligible) {
-    const uses = (row.exchange?.handy ?? []).map((amount, size) =>
+    const uses = row.exchange.handy.map((amount, size) =>
       ({ key: "handy:" + size, count: Number(amount), rate: rates.handy[size] }));
     for (const type of eligible) {
       for (const [size, amount] of row.typedByType[type].entries()) {
@@ -901,6 +888,12 @@ function attachSpeciesPicker(input, getNames) {
       const amounts = row.exchange.typed ?? ["", "", ""];
       row.typedByType = amounts.some((quantity) => quantity !== "") ? { [previousType]: amounts } : {};
     }
+    if (row.normal.typedByType) {
+      for (const [element, amounts] of Object.entries(row.normal.typedByType)) {
+        if (amounts.some(Number)) mergeSizes(row.typedByType[element] ??= emptySizes(), amounts);
+      }
+      delete row.normal.typedByType;
+    }
     if (defaultType && Object.hasOwn(row.typedByType, "")) {
       row.typedByType[defaultType] ??= row.typedByType[""];
       delete row.typedByType[""];
@@ -916,10 +909,7 @@ function attachSpeciesPicker(input, getNames) {
       }
     }
     const eligible = familyTypes(row);
-    for (const type of eligible) {
-      row.typedByType[type] ??= emptySizes();
-      row.normal.typedByType[type] ??= emptySizes();
-    }
+    for (const type of eligible) row.typedByType[type] ??= emptySizes();
     const family = familyName(row);
     for (const label of node.querySelectorAll("[data-dedicated-label]")) {
       label.textContent = (family ? family + "のアメ" : "そのポケモンのアメ") +
@@ -931,12 +921,13 @@ function attachSpeciesPicker(input, getNames) {
       delete row.boost;
       node.querySelector('[data-field="dedicated"]').value = row.dedicated;
     }
-    const enteredTypes = new Set([...Object.keys(row.typedByType), ...Object.keys(row.normal.typedByType)]);
-    const retained = [...enteredTypes].filter((type) => !eligible.includes(type) &&
-      [row.typedByType, row.normal.typedByType].some((amounts) => amounts[type]?.some((quantity) => quantity !== "")));
-    node.querySelector("[data-typed-groups]").replaceChildren(...[...eligible, ...retained].map((type) => typedCandyUseGroup(
+    const retained = Object.keys(row.typedByType).filter((type) =>
+      !eligible.includes(type) && row.typedByType[type].some((quantity) => quantity !== ""));
+    node.querySelector("[data-typed-groups]").replaceChildren(...[...eligible, ...retained].map((type) => stockGroup(
       type ? type + "タイプのアメ" + (eligible.includes(type) ? "" : "（対象外）") : "タイプ未指定のアメ",
-      type, row.typedByType[type] ??= emptySizes(), row.normal.typedByType[type] ??= emptySizes(),
+      countGrid(sizes.map((size, index) => countField(
+        size + "（×" + rates.typed[index] + "）", row.typedByType[type][index],
+        { exchange: "typed", element: type, size: index }, "99999"))),
     )));
   }
 
@@ -995,23 +986,19 @@ function attachSpeciesPicker(input, getNames) {
         continue;
       }
       const eligible = familyTypes(row);
-      const enteredTypes = new Set([...Object.keys(row.typedByType), ...Object.keys(row.normal.typedByType)]);
-      for (const element of enteredTypes) {
-        if (!eligible.includes(element) &&
-            [row.typedByType, row.normal.typedByType].some((types) => types[element]?.some(Number))) {
+      for (const [element, amounts] of Object.entries(row.typedByType)) {
+        if (!eligible.includes(element) && amounts.some(Number)) {
           warnings.push(title + "の" + (element ? element + "タイプは交換対象外" : "交換タイプを指定してください"));
         }
       }
       const family = familyName(row);
-      const [boostLimit, normalLimit] = [row, row.normal].map((values) => {
-        let requested = Number(values.dedicated);
-        if (family) tally("family:" + family, requested);
-        for (const { key, count, rate } of exchangeUses(values, eligible)) {
-          tally(key, count);
-          requested += count * rate;
-        }
-        return requested;
-      });
+      let boostLimit = Number(row.dedicated);
+      const normalLimit = Number(row.normal.dedicated);
+      if (family) tally("family:" + family, boostLimit + normalLimit);
+      for (const { key, count, rate } of exchangeUses(row, eligible)) {
+        tally(key, count);
+        boostLimit += count * rate;
+      }
       const result = engine.eventReach({
         type, nature: Number(row.nature), start,
         remaining: !row.remaining || remainingField.disabled ? null : Number(row.remaining),
@@ -1105,9 +1092,9 @@ function attachSpeciesPicker(input, getNames) {
       const row = plan.rows.find((entry) => entry.id === node.dataset.row);
       const values = field.dataset.phase === "normal" ? row.normal : row;
       if (field.dataset.exchange === "typed") {
-        values.typedByType[field.dataset.element][field.dataset.size] = field.value;
+        row.typedByType[field.dataset.element][field.dataset.size] = field.value;
       } else if (field.dataset.exchange) {
-        values.exchange[field.dataset.exchange][field.dataset.size] = field.value;
+        row.exchange[field.dataset.exchange][field.dataset.size] = field.value;
       } else {
         values[field.dataset.field] = field.value;
         if (field.dataset.field === "species") {
