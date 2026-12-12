@@ -382,13 +382,15 @@ function makePlanner(data) {
     return level < maxLevel ? table[level] - table[level - 1] : 0;
   }
 
-  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
-    candyBudget = Infinity, shardBudget = Infinity }) {
+  function startingXp(type, start, remaining) {
     const table = thresholds[type];
-    const startXp = start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
-    const targetXp = table[goal - 1];
+    return start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
+  }
 
-    function spend(xp, maxCandy, maxShards, boost) {
+  function makeSpender({ type, nature, goal, xpMultiplier, shardMultiplier }) {
+    const table = thresholds[type];
+    const targetXp = table[goal - 1];
+    return function spend(xp, maxCandy, maxShards, boost) {
       let candy = 0;
       let shards = 0;
       let level = levelFor(type, xp);
@@ -409,7 +411,22 @@ function makePlanner(data) {
         level = levelFor(type, xp);
       }
       return { xp, candy, shards, level };
-    }
+    };
+  }
+
+  function boostedReach({ type, nature, start, remaining, boostLimit, xpMultiplier, shardMultiplier }) {
+    const spend = makeSpender({ type, nature, goal: maxLevel, xpMultiplier, shardMultiplier });
+    const result = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
+    const xpToNext = result.level === maxLevel ? 0 : thresholds[type][result.level] - result.xp;
+    return { ...result, xpToNext };
+  }
+
+  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
+    candyBudget = Infinity, shardBudget = Infinity }) {
+    const table = thresholds[type];
+    const startXp = startingXp(type, start, remaining);
+    const targetXp = table[goal - 1];
+    const spend = makeSpender({ type, nature, goal, xpMultiplier, shardMultiplier });
 
     function planFor(prefix, normal) {
       return {
@@ -467,7 +484,7 @@ function makePlanner(data) {
     };
   }
 
-  return { maxLevel, nextXp, simulate };
+  return { maxLevel, nextXp, boostedReach, simulate };
 }
 
 if (typeof module !== "undefined") module.exports = { makePlanner };

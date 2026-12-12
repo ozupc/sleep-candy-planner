@@ -242,7 +242,7 @@
     </form>
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
-      <p>各ポケモンにブーストを先に使い、目標までの残りを通常アメで計算します。タイプのアメを交換するときは、指定したタイプの姿を所持している必要があります。</p>
+      <p>レベル上限に達すると、残りのアメは消費しません。タイプのアメを交換するときは、指定したタイプの姿を所持している必要があります。</p>
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wiki.pokesleep.com/ja/candy">アメの換算</a> · <a href="https://github.com/nitoyon/pokesleep-tool">種族・姿のデータ</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">アメブースト</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a></p>
     </details>
   </div>
@@ -260,10 +260,9 @@
       <div><label data-species-label>ポケモンの種族</label><input data-field="species" type="search" maxlength="48" autocomplete="off" placeholder="種族名で検索"></div>
       <label>必要EXPタイプ <select data-field="type"><option value="0">通常（1.0倍）</option><option value="1">1.5倍</option><option value="2">1.8倍</option><option value="3">2.2倍</option></select></label>
       <label>EXP補正（性格） <select data-field="nature"><option value="0">補正なし</option><option value="1">上昇</option><option value="2">下降</option></select></label>
-      <label>ブーストに使うアメ <input data-field="boost" type="number" min="0" max="99999" inputmode="numeric" required></label>
       <label>現在のレベル <input data-field="start" type="number" min="1" max="70" inputmode="numeric" required></label>
-      <label>目標のレベル <input data-field="goal" type="number" min="1" max="70" inputmode="numeric" required></label>
       <label>次のレベルまであと（EXP） <input data-field="remaining" type="number" min="1" inputmode="numeric" placeholder="任意"></label>
+      <label>ブーストに使うアメ <input data-field="boost" type="number" min="0" max="99999" inputmode="numeric" required></label>
     </div>
       <section class="ep-exchange">
         <h3>交換に使うアメ</h3>
@@ -380,13 +379,15 @@ function makePlanner(data) {
     return level < maxLevel ? table[level] - table[level - 1] : 0;
   }
 
-  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
-    candyBudget = Infinity, shardBudget = Infinity }) {
+  function startingXp(type, start, remaining) {
     const table = thresholds[type];
-    const startXp = start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
-    const targetXp = table[goal - 1];
+    return start === maxLevel ? table.at(-1) : table[start] - (remaining ?? nextXp(type, start));
+  }
 
-    function spend(xp, maxCandy, maxShards, boost) {
+  function makeSpender({ type, nature, goal, xpMultiplier, shardMultiplier }) {
+    const table = thresholds[type];
+    const targetXp = table[goal - 1];
+    return function spend(xp, maxCandy, maxShards, boost) {
       let candy = 0;
       let shards = 0;
       let level = levelFor(type, xp);
@@ -407,7 +408,22 @@ function makePlanner(data) {
         level = levelFor(type, xp);
       }
       return { xp, candy, shards, level };
-    }
+    };
+  }
+
+  function boostedReach({ type, nature, start, remaining, boostLimit, xpMultiplier, shardMultiplier }) {
+    const spend = makeSpender({ type, nature, goal: maxLevel, xpMultiplier, shardMultiplier });
+    const result = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
+    const xpToNext = result.level === maxLevel ? 0 : thresholds[type][result.level] - result.xp;
+    return { ...result, xpToNext };
+  }
+
+  function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
+    candyBudget = Infinity, shardBudget = Infinity }) {
+    const table = thresholds[type];
+    const startXp = startingXp(type, start, remaining);
+    const targetXp = table[goal - 1];
+    const spend = makeSpender({ type, nature, goal, xpMultiplier, shardMultiplier });
 
     function planFor(prefix, normal) {
       return {
@@ -465,7 +481,7 @@ function makePlanner(data) {
     };
   }
 
-  return { maxLevel, nextXp, simulate };
+  return { maxLevel, nextXp, boostedReach, simulate };
 }
 
 if (typeof module !== "undefined") module.exports = { makePlanner };
@@ -631,7 +647,7 @@ function attachSpeciesPicker(input, getNames) {
   }
   const freshRow = () => ({
     id: createId(), species: "", family: "", element: "", type: "0", nature: "0", start: "30",
-    goal: "50", remaining: "", boost: "0", exchange: { handy: ["", "", ""] }, typedByType: {},
+    remaining: "", boost: "0", exchange: { handy: ["", "", ""] }, typedByType: {},
   });
   const freshPlan = () => ({
     id: null, name: "", mode: "mini", days: "7", usedToday: "", shardBudget: "",
@@ -856,7 +872,6 @@ function attachSpeciesPicker(input, getNames) {
     const warnings = [];
     let invalid = false;
     let candy = 0;
-    let boosted = 0;
     let shards = 0;
     const usage = new Map();
     const familyUse = new Map();
@@ -873,12 +888,11 @@ function attachSpeciesPicker(input, getNames) {
       const output = node.querySelector("[data-result]");
       const type = Number(row.type);
       const start = Number(row.start);
-      const goal = Number(row.goal);
       const remainingField = node.querySelector('[data-field="remaining"]');
       const nextXp = start >= 1 && start <= engine.maxLevel ? engine.nextXp(type, start) : 0;
       remainingField.disabled = start === engine.maxLevel;
       remainingField.max = nextXp || 99999;
-      if ([...node.querySelectorAll("input")].some((field) => !field.validity.valid) || start > goal) {
+      if ([...node.querySelectorAll("input")].some((field) => !field.validity.valid)) {
         output.textContent = "レベル・EXP・アメ数を確認してください。";
         invalid = true;
         continue;
@@ -903,13 +917,13 @@ function attachSpeciesPicker(input, getNames) {
           conversion += count * rates.typed[size];
         }
       }
-      const result = engine.simulate({
-        type, nature: Number(row.nature), start, goal,
+      const requested = Number(row.boost);
+      const result = engine.boostedReach({
+        type, nature: Number(row.nature), start,
         remaining: !row.remaining || remainingField.disabled ? null : Number(row.remaining),
-        boostLimit: Number(row.boost), xpMultiplier: 2, shardMultiplier: event.shards,
-      }).plans.at(-1);
+        boostLimit: requested, xpMultiplier: 2, shardMultiplier: event.shards,
+      });
       candy += result.candy;
-      boosted += result.boosted;
       shards += result.shards;
       const family = familyName(row);
       if (family) {
@@ -918,8 +932,10 @@ function attachSpeciesPicker(input, getNames) {
         shared.conversion += conversion;
         familyUse.set(family, shared);
       }
-      output.textContent = "ブースト " + format(result.boosted) + " 個 → Lv." + result.boostLevel +
-        " ／ 通常 " + format(result.normal) + " 個 → Lv." + result.endLevel + " ／ かけら " + format(result.shards);
+      const progress = result.xpToNext ? "（次まで " + format(result.xpToNext) + " EXP）" : "（上限）";
+      const unused = requested > result.candy ? "（未使用 " + format(requested - result.candy) + " 個）" : "";
+      output.textContent = "到達 Lv." + result.level + progress +
+        " ／ アメ " + format(result.candy) + " 個" + unused + " ／ かけら " + format(result.shards);
     }
     for (const [family, totals] of familyUse) {
       tally("family:" + family, Math.max(0, totals.candy - totals.conversion));
@@ -933,9 +949,9 @@ function attachSpeciesPicker(input, getNames) {
       warnings.push(name + "が " + format(count - Number(inStock)) + " 個不足");
     }
     invalid ||= [...form.querySelectorAll("input")].some((field) => !field.validity.valid);
-    const remaining = quota - boosted;
+    const remaining = quota - candy;
     write("total-quota", invalid ? "—" : remaining < 0 ? format(-remaining) + " 個超過" : format(remaining) + " 個");
-    write("quota-usage", invalid ? "" : format(boosted) + " ／ " + format(quota) + " 個");
+    write("quota-usage", invalid ? "" : format(candy) + " ／ " + format(quota) + " 個");
     write("total-candy", invalid ? "—" : format(candy) + " 個");
     write("total-shards", invalid ? "—" : format(shards));
     if (plan.shardBudget !== "" && shards > Number(plan.shardBudget)) {
