@@ -119,6 +119,10 @@
   #sleep-planner .sp-note { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 11px; font-weight: 500; }
   #sleep-planner .sp-boost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #sleep-planner .sp-boost-total { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
+  #sleep-planner .sp-candy-stock summary { display: list-item; width: fit-content; }
+  #sleep-planner .sp-candy-stock fieldset { margin-top: 8px; }
+  #sleep-planner .sp-candy-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #sleep-planner .sp-candy-stock-total { margin-top: -4px; font-size: 12px; }
   #sleep-planner .sp-error { color: light-dark(#a2282a, #ffaeac); }
   #sleep-planner .sp-result .sp-breakdown, #sleep-planner .sp-result .sp-delta { margin-top: 8px; }
   #sleep-planner #total-shards { font-size: clamp(25px, 4.55cqw, 44px); }
@@ -186,9 +190,29 @@
         </div>
         <hr>
         <div class="sp-pair">
-          <label>アメ在庫（個） <input id="candy-budget" type="number" inputmode="numeric" min="0" max="9999" placeholder="指定なし"></label>
+          <label>系統のアメ（個） <input id="candy-budget" type="number" inputmode="numeric" min="0" max="9999" placeholder="指定なし"></label>
           <label>使えるかけら <input id="shard-budget" type="number" inputmode="numeric" min="0" max="999999999" placeholder="指定なし"></label>
         </div>
+        <details class="sp-candy-stock">
+          <summary>ばんのうアメ・タイプのアメ</summary>
+          <fieldset>
+            <legend>ばんのうアメ</legend>
+            <div class="sp-candy-sizes">
+              <label>S（×3） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="3" aria-label="ばんのうアメS" placeholder="0"></label>
+              <label>M（×20） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="20" aria-label="ばんのうアメM" placeholder="0"></label>
+              <label>L（×100） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="100" aria-label="ばんのうアメL" placeholder="0"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>タイプのアメ（対象と同じタイプ）</legend>
+            <div class="sp-candy-sizes">
+              <label>S（×4） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="4" aria-label="タイプのアメS" placeholder="0"></label>
+              <label>M（×25） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="25" aria-label="タイプのアメM" placeholder="0"></label>
+              <label>L（×125） <input type="number" inputmode="numeric" min="0" max="9999" data-candy-rate="125" aria-label="タイプのアメL" placeholder="0"></label>
+            </div>
+          </fieldset>
+        </details>
+        <p id="candy-stock-total" class="sp-note sp-candy-stock-total" aria-live="polite" hidden></p>
         <p id="form-error" class="sp-error" role="alert" hidden></p>
       </form>
       <div class="sp-right" id="result-area">
@@ -246,7 +270,7 @@
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
       <p>指定した個数をブーストで使ってから通常強化します。左軸はアメの個数、右軸はかけらの個数です。均衡点での消費数が左右で同じ高さになるように目盛りを調整します。予算内で目標に届く場合は、その範囲から均衡点を選びます。</p>
-      <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
+      <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://wiki.pokesleep.com/ja/candy">アメの換算</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
     </details>
     <noscript>計算にはJavaScriptを有効にしてください。</noscript>
   </div>
@@ -454,6 +478,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
   const integer = (field) => byId(field).valueAsNumber;
   const optional = (field, fallback) => byId(field).value === "" ? fallback : integer(field);
   const form = byId("conditions");
+  const convertibleCandy = [...form.querySelectorAll("[data-candy-rate]")];
   const allocation = byId("allocation");
   const buttons = [...document.querySelectorAll("[data-choice]")];
   const labels = { shards: "かけら最少", balance: "均衡点の候補", candy: "アメ最少", reachable: "手持ちでの到達" };
@@ -464,7 +489,8 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     custom: [2, 6, 50],
   };
   const modifierFields = ["xp-multiplier", "shard-multiplier", "boost-limit"];
-  let activePreset = "custom";
+  const storedBoostKey = "sleep-candy-planner:boost-settings:v1";
+  const validInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   let result;
   let input;
   let selectedChoice;
@@ -521,19 +547,63 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     }
   });
 
-  function setPreset() {
-    const next = byId("boost").value;
-    if (activePreset === "custom") {
-      modifierFields.forEach((id, index) => { presets.custom[index] = byId(id).value; });
-    }
-    activePreset = next;
-    const values = presets[next];
-    modifierFields.forEach((id, index) => { byId(id).value = values[index]; });
-    byId("boost-fields").hidden = next === "off";
-    byId("boost-days").disabled = next === "off";
-    byId("xp-multiplier").readOnly = byId("shard-multiplier").readOnly = next !== "custom";
+  function applyBoostPreset() {
+    const mode = byId("boost").value;
+    modifierFields.forEach((id, index) => { byId(id).value = presets[mode][index]; });
+    byId("boost-fields").hidden = mode === "off";
+    byId("boost-days").disabled = mode === "off";
+    byId("xp-multiplier").readOnly = byId("shard-multiplier").readOnly = mode !== "custom";
   }
-  byId("boost").addEventListener("input", setPreset);
+
+  function restoreBoostSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storedBoostKey));
+      if (!saved) return;
+      if (Object.hasOwn(presets, saved.mode)) byId("boost").value = saved.mode;
+      if (validInteger(saved.days, 0, 365)) byId("boost-days").value = saved.days;
+      for (const mode of ["holiday", "mini", "custom"]) {
+        const cap = saved.presets?.[mode]?.[2];
+        if (cap === "" || validInteger(cap, 0, 99999)) presets[mode][2] = cap;
+      }
+      for (const i of [0, 1]) {
+        const multiplier = saved.presets?.custom?.[i];
+        if (validInteger(multiplier, 1, 100)) presets.custom[i] = multiplier;
+      }
+    } catch {
+      // The default settings are available without browser storage.
+    }
+  }
+
+  function saveBoostSettings() {
+    const mode = byId("boost").value;
+    const days = integer("boost-days");
+    if (mode !== "off") {
+      modifierFields.forEach((id, index) => {
+        const field = byId(id);
+        if (field.validity.valid && !field.readOnly) {
+          presets[mode][index] = field.value === "" ? "" : field.valueAsNumber;
+        }
+      });
+    }
+    if (!validInteger(days, 0, 365)) return;
+    try {
+      localStorage.setItem(storedBoostKey, JSON.stringify({ mode, days, presets }));
+    } catch {
+      // Calculation remains available when browser storage is disabled or full.
+    }
+  }
+
+  function candyInventory() {
+    const conversions = convertibleCandy.filter((field) => field.value !== "");
+    const dedicated = optional("candy-budget", conversions.length ? 0 : Infinity);
+    const converted = conversions.reduce((total, field) => total + field.valueAsNumber * Number(field.dataset.candyRate), 0);
+    const total = dedicated + converted;
+    byId("candy-stock-total").hidden = !conversions.length || !Number.isFinite(total);
+    if (Number.isFinite(total)) {
+      write("candy-stock-total", "換算したアメ在庫　" + format(total) + " 個");
+    }
+    return total;
+  }
 
   function x(index) {
     return 400 * index / (result.plans.length - 1);
@@ -648,7 +718,7 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     const badField = [...form.querySelectorAll("input")].find((field) => !field.validity.valid);
     const dailyLimit = optional("boost-limit", Infinity);
     const days = integer("boost-days");
-    const boostLimit = activePreset === "off" || days === 0 ? 0 : dailyLimit * days;
+    const boostLimit = byId("boost").value === "off" || days === 0 ? 0 : dailyLimit * days;
     const validLimit = byId("boost-limit").validity.valid && byId("boost-days").validity.valid;
     byId("boost-total").hidden = !validLimit;
     if (validLimit) {
@@ -666,13 +736,14 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     byId("form-error").hidden = !error;
     write("form-error", error);
     byId("result-area").hidden = !!error;
+    const candyBudget = candyInventory();
     if (error) return;
 
     input = {
       type, start, goal, nature: Number(byId("nature").value),
       remaining: remaining.disabled ? null : optional("remaining", null),
       boostLimit, xpMultiplier: integer("xp-multiplier"), shardMultiplier: integer("shard-multiplier"),
-      candyBudget: optional("candy-budget", Infinity), shardBudget: optional("shard-budget", Infinity),
+      candyBudget, shardBudget: optional("shard-budget", Infinity),
     };
     result = planner.simulate(input);
     buttons.find((button) => button.dataset.choice === "reachable").hidden = !result.reachable;
@@ -699,8 +770,15 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
       renderPlan(choice === "reachable" ? result.reachable : result.choices[choice], choice);
     });
   }
-  form.addEventListener("input", refresh);
+  form.addEventListener("input", (event) => {
+    const id = event.target.id;
+    if (id === "boost") applyBoostPreset();
+    if (id === "boost" || id === "boost-days" || modifierFields.includes(id)) saveBoostSettings();
+    refresh();
+  });
   form.addEventListener("submit", (event) => event.preventDefault());
+  restoreBoostSettings();
+  applyBoostPreset();
   refresh();
 })();
 </script>
