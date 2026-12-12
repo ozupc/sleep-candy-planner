@@ -773,11 +773,11 @@ function attachSpeciesPicker(input, getNames) {
     byId("open-plan").disabled = byId("delete-plan").disabled = !select.value;
   }
 
-  function countField(label, value, tags) {
+  function countField(label, value, tags, max = "9999") {
     const wrapper = document.createElement("label");
     wrapper.textContent = label;
     const field = document.createElement("input");
-    Object.assign(field, { type: "number", min: "0", max: "9999", inputMode: "numeric", value, placeholder: "—" });
+    Object.assign(field, { type: "number", min: "0", max, inputMode: "numeric", value, placeholder: "—" });
     Object.assign(field.dataset, tags);
     if (tags.stock) {
       const used = document.createElement("small");
@@ -804,16 +804,15 @@ function attachSpeciesPicker(input, getNames) {
     return group;
   }
 
-  function candyUseGroup(title, kind, boosted, normal, element) {
+  function typedCandyUseGroup(title, element, boosted, normal) {
     const phases = [["boost", boosted], ["normal", normal]];
     return stockGroup(title, ...phases.flatMap(([phase, amounts]) => {
       const heading = document.createElement("small");
       heading.className = "ep-use-phase";
       heading.textContent = phaseLabels[phase];
       const grid = countGrid(sizes.map((size, index) => {
-        const label = size + "（×" + rates[kind][index] + "）";
-        const field = countField(label, amounts[index], { exchange: kind, phase, size: index });
-        if (element !== undefined) field.lastElementChild.dataset.element = element;
+        const label = size + "（×" + rates.typed[index] + "）";
+        const field = countField(label, amounts[index], { exchange: "typed", element, phase, size: index });
         field.lastElementChild.setAttribute("aria-label", title + " " + phaseLabels[phase] + " " + label);
         return field;
       }));
@@ -825,7 +824,13 @@ function attachSpeciesPicker(input, getNames) {
     const node = byId("pokemon-template").content.firstElementChild.cloneNode(true);
     node.dataset.row = row.id;
     node.open = !row.collapsed;
-    row.normal ??= { dedicated: "", exchange: { handy: emptySizes() }, typedByType: {} };
+    row.normal ??= { dedicated: "", typedByType: {} };
+    if (row.normal.exchange?.handy) {
+      for (const [index, amount] of row.normal.exchange.handy.entries()) {
+        if (Number(amount)) row.exchange.handy[index] = String(Number(row.exchange.handy[index]) + Number(amount));
+      }
+      delete row.normal.exchange;
+    }
     node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
       ...elements.map((element) => option(element, element)));
     for (const field of node.querySelectorAll("[data-field]")) {
@@ -837,7 +842,9 @@ function attachSpeciesPicker(input, getNames) {
     node.querySelector("[data-species-label]").htmlFor = speciesField.id;
     pickers.set(node, attachSpeciesPicker(speciesField, () => Object.keys(species)));
     const exchange = node.querySelector("[data-exchanges]");
-    const handy = candyUseGroup("ばんのうアメ", "handy", row.exchange.handy, row.normal.exchange.handy);
+    const handy = stockGroup("ばんのうアメ", countGrid(sizes.map((size, index) =>
+      countField(size + "（×" + rates.handy[index] + "）", row.exchange.handy[index],
+        { exchange: "handy", size: index }, "99999"))));
     const typed = document.createElement("div");
     typed.dataset.typedGroups = "";
     exchange.append(handy, typed);
@@ -871,7 +878,7 @@ function attachSpeciesPicker(input, getNames) {
   }
 
   function exchangeUses(row, eligible) {
-    const uses = row.exchange.handy.map((amount, size) =>
+    const uses = (row.exchange?.handy ?? []).map((amount, size) =>
       ({ key: "handy:" + size, count: Number(amount), rate: rates.handy[size] }));
     for (const type of eligible) {
       for (const [size, amount] of row.typedByType[type].entries()) {
@@ -927,9 +934,9 @@ function attachSpeciesPicker(input, getNames) {
     const enteredTypes = new Set([...Object.keys(row.typedByType), ...Object.keys(row.normal.typedByType)]);
     const retained = [...enteredTypes].filter((type) => !eligible.includes(type) &&
       [row.typedByType, row.normal.typedByType].some((amounts) => amounts[type]?.some((quantity) => quantity !== "")));
-    node.querySelector("[data-typed-groups]").replaceChildren(...[...eligible, ...retained].map((type) => candyUseGroup(
+    node.querySelector("[data-typed-groups]").replaceChildren(...[...eligible, ...retained].map((type) => typedCandyUseGroup(
       type ? type + "タイプのアメ" + (eligible.includes(type) ? "" : "（対象外）") : "タイプ未指定のアメ",
-      "typed", row.typedByType[type] ??= emptySizes(), row.normal.typedByType[type] ??= emptySizes(), type,
+      type, row.typedByType[type] ??= emptySizes(), row.normal.typedByType[type] ??= emptySizes(),
     )));
   }
 
