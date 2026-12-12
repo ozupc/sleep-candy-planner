@@ -119,6 +119,7 @@
   #sleep-planner .sp-species-controls input { margin-top: 0; }
   #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
   #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
+  #sleep-planner #reset-conditions { margin-inline-start:auto; min-height:36px; padding:4px 10px; border:1px solid var(--sp-line); border-radius:7px; background:var(--sp-highlight); color:var(--sp-green); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
   #sleep-planner .sp-species-picker { position:relative; min-width:0; }
   #sleep-planner .sp-species-options { position:absolute; inset:calc(100% + 4px) 0 auto; z-index:10; max-height:226px; overflow:auto; overscroll-behavior:contain; background:var(--sp-panel); border:1px solid var(--sp-line); border-radius:8px; box-shadow:0 5px 14px #0002; }
   #sleep-planner .sp-species-options [role="option"] { padding:7px 9px; line-height:1.35; cursor:pointer; overflow-wrap:anywhere; }
@@ -169,7 +170,7 @@
   <div class="sp-page">
     <div class="sp-layout">
       <form class="sp-settings" id="conditions" aria-labelledby="sp-conditions">
-        <div class="sp-section-title"><span class="sp-settings-icon" aria-hidden="true">≡</span><h2 id="sp-conditions">育成条件</h2></div>
+        <div class="sp-section-title"><span class="sp-settings-icon" aria-hidden="true">≡</span><h2 id="sp-conditions">育成条件</h2><button id="reset-conditions" type="button">初期化</button></div>
         <div class="sp-species">
           <label for="species">ポケモンの種族</label>
           <div class="sp-species-controls">
@@ -414,11 +415,12 @@ function makePlanner(data) {
     };
   }
 
-  function boostedReach({ type, nature, start, remaining, boostLimit, xpMultiplier, shardMultiplier }) {
+  function eventReach({ type, nature, start, remaining, boostLimit, normalLimit, xpMultiplier, shardMultiplier }) {
     const spend = makeSpender({ type, nature, goal: maxLevel, xpMultiplier, shardMultiplier });
-    const result = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
-    const xpToNext = result.level === maxLevel ? 0 : thresholds[type][result.level] - result.xp;
-    return { ...result, xpToNext };
+    const boosted = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
+    const normal = spend(boosted.xp, normalLimit, Infinity, false);
+    const xpToNext = normal.level === maxLevel ? 0 : thresholds[type][normal.level] - normal.xp;
+    return { boosted, normal, xpToNext };
   }
 
   function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
@@ -484,7 +486,7 @@ function makePlanner(data) {
     };
   }
 
-  return { maxLevel, nextXp, boostedReach, simulate };
+  return { maxLevel, nextXp, eventReach, simulate };
 }
 
 if (typeof module !== "undefined") module.exports = { makePlanner };
@@ -629,21 +631,25 @@ function attachSpeciesPicker(input, getNames) {
   const optional = (field, fallback) => byId(field).value === "" ? fallback : integer(field);
   const form = byId("conditions");
   const convertibleCandy = [...form.querySelectorAll("[data-candy-rate]")];
+  const conditionFields = [...form.querySelectorAll("input[id], select[id]")];
   const allocation = byId("allocation");
   const buttons = [...document.querySelectorAll("[data-choice]")];
   const labels = { shards: "かけら最少", balance: "均衡点の候補", candy: "アメ最少", reachable: "手持ちでの到達" };
-  const presets = {
+  const defaultPresets = () => ({
     off: [1, 1, 0],
     holiday: [2, 5, 500],
     mini: [2, 4, 50],
     custom: [2, 6, 50],
-  };
+  });
+  let presets = defaultPresets();
   const modifierFields = ["xp-multiplier", "shard-multiplier", "boost-limit"];
   const storedBoostKey = "sleep-candy-planner:boost-settings:v1";
+  const storedConditionsKey = "sleep-candy-planner:single-conditions:v1";
   const validInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   let result;
   let input;
   let selectedChoice;
+  let selectedAllocation;
 
   let bySpecies;
   const speciesPicker = attachSpeciesPicker(byId("species"), () => Object.keys(data.species));
@@ -659,6 +665,7 @@ function attachSpeciesPicker(input, getNames) {
   byId("type").addEventListener("change", () => {
     const speciesType = bySpecies.get(pokemonSearchKey(byId("species").value));
     if (speciesType !== undefined && speciesType !== Number(byId("type").value)) byId("species").value = "";
+    saveConditions();
   });
 
   const getSpecies = byId("get-species");
@@ -690,9 +697,9 @@ function attachSpeciesPicker(input, getNames) {
     }
   });
 
-  function applyBoostPreset() {
+  function applyBoostPreset(updateValues = true) {
     const mode = byId("boost").value;
-    modifierFields.forEach((id, index) => { byId(id).value = presets[mode][index]; });
+    if (updateValues) modifierFields.forEach((id, index) => { byId(id).value = presets[mode][index]; });
     byId("boost-fields").hidden = mode === "off";
     byId("boost-days").disabled = mode === "off";
     byId("xp-multiplier").readOnly = byId("shard-multiplier").readOnly = mode !== "custom";
@@ -733,6 +740,34 @@ function attachSpeciesPicker(input, getNames) {
       localStorage.setItem(storedBoostKey, JSON.stringify({ mode, days, presets }));
     } catch {
       // Calculation remains available when browser storage is disabled or full.
+    }
+  }
+
+  function restoreConditions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storedConditionsKey));
+      for (const field of conditionFields) {
+        const value = saved?.fields?.[field.id];
+        if (typeof value !== "string") continue;
+        if (field.tagName !== "SELECT" || [...field.options].some((option) => option.value === value)) field.value = value;
+      }
+      convertibleCandy.forEach((field, index) => { field.value = saved?.conversions?.[index] ?? ""; });
+      if (Object.hasOwn(labels, saved?.choice) && saved.choice !== "reachable") selectedChoice = saved.choice;
+      if (Number.isInteger(saved?.allocation) && saved.allocation >= 0) selectedAllocation = saved.allocation;
+    } catch {
+      // Keep the default conditions when storage is unavailable.
+    }
+  }
+
+  function saveConditions() {
+    try {
+      localStorage.setItem(storedConditionsKey, JSON.stringify({
+        fields: Object.fromEntries(conditionFields.map((field) => [field.id, field.value])),
+        conversions: convertibleCandy.map((field) => field.value),
+        choice: selectedChoice, allocation: selectedAllocation,
+      }));
+    } catch {
+      // Calculation remains available without browser storage.
     }
   }
 
@@ -895,6 +930,10 @@ function attachSpeciesPicker(input, getNames) {
       renderPlan(result.reachable, "reachable");
       return;
     }
+    if (selectedAllocation !== undefined) {
+      renderPlan(result.plans[Math.min(selectedAllocation, result.plans.length - 1)]);
+      return;
+    }
     const candyLimited = Number.isFinite(input.candyBudget);
     const shardsLimited = Number.isFinite(input.shardBudget);
     const defaultChoice = candyLimited && !shardsLimited ? "shards" : shardsLimited && !candyLimited ? "candy" : "balance";
@@ -904,12 +943,18 @@ function attachSpeciesPicker(input, getNames) {
 
   allocation.addEventListener("input", () => {
     selectedChoice = undefined;
-    renderPlan(result.plans[allocation.valueAsNumber]);
+    selectedAllocation = allocation.valueAsNumber;
+    renderPlan(result.plans[selectedAllocation]);
+    saveConditions();
   });
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const choice = button.dataset.choice;
-      if (choice !== "reachable") selectedChoice = choice;
+      if (choice !== "reachable") {
+        selectedChoice = choice;
+        selectedAllocation = undefined;
+        saveConditions();
+      }
       renderPlan(choice === "reachable" ? result.reachable : result.choices[choice], choice);
     });
   }
@@ -917,11 +962,25 @@ function attachSpeciesPicker(input, getNames) {
     const id = event.target.id;
     if (id === "boost") applyBoostPreset();
     if (id === "boost" || id === "boost-days" || modifierFields.includes(id)) saveBoostSettings();
+    selectedAllocation = undefined;
+    saveConditions();
+    refresh();
+  });
+  byId("reset-conditions").addEventListener("click", () => {
+    form.reset();
+    presets = defaultPresets();
+    selectedChoice = selectedAllocation = undefined;
+    speciesPicker.refresh();
+    applyBoostPreset();
+    saveBoostSettings();
+    saveConditions();
     refresh();
   });
   form.addEventListener("submit", (event) => event.preventDefault());
   restoreBoostSettings();
   applyBoostPreset();
+  restoreConditions();
+  applyBoostPreset(false);
   refresh();
 })();
 </script>

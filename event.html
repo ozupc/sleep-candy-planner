@@ -118,6 +118,7 @@
   #sleep-planner .sp-species-controls input { margin-top: 0; }
   #sleep-planner .sp-species-controls button { border: 1px solid var(--sp-line); border-radius: 7px; background: var(--sp-highlight); color: var(--sp-green); padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
   #sleep-planner .sp-species-controls button:disabled { cursor: progress; opacity: .65; }
+  #sleep-planner #reset-conditions { margin-inline-start:auto; min-height:36px; padding:4px 10px; border:1px solid var(--sp-line); border-radius:7px; background:var(--sp-highlight); color:var(--sp-green); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
   #sleep-planner .sp-species-picker { position:relative; min-width:0; }
   #sleep-planner .sp-species-options { position:absolute; inset:calc(100% + 4px) 0 auto; z-index:10; max-height:226px; overflow:auto; overscroll-behavior:contain; background:var(--sp-panel); border:1px solid var(--sp-line); border-radius:8px; box-shadow:0 5px 14px #0002; }
   #sleep-planner .sp-species-options [role="option"] { padding:7px 9px; line-height:1.35; cursor:pointer; overflow-wrap:anywhere; }
@@ -167,7 +168,7 @@
   #sleep-planner .ep-pokemon > summary strong { font-size:15px; }
   #sleep-planner .ep-row-body { display:grid; gap:12px; }
   #sleep-planner .ep-exchange { padding-top:10px; border-top:1px solid var(--sp-line); }
-  #sleep-planner .ep-dedicated-candy { margin-top:8px; max-width:15rem; overflow-wrap:anywhere; }
+  #sleep-planner .ep-dedicated-candy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-width:30rem; margin-top:8px; overflow-wrap:anywhere; }
   #sleep-planner #refresh-status { margin:0 0 8px; }
   #sleep-planner .ep-actions { display:flex; flex-wrap:wrap; gap:6px; }
   #sleep-planner .ep-page button { min-height:36px; border:1px solid var(--sp-line); background:var(--sp-highlight); color:var(--sp-green); padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
@@ -180,8 +181,10 @@
   #sleep-planner .ep-total-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; overflow-wrap:anywhere; }
   #sleep-planner .ep-total-grid span { display:block; font-size:12px; color:#e1f0e2; }
   #sleep-planner .ep-total-grid strong { display:block; font-size:clamp(17px,4.5cqw,31px); color:var(--sp-gold); font-variant-numeric:tabular-nums; }
+  #sleep-planner .ep-total-grid small { display:block; font-size:11px; color:#e1f0e2; }
   #sleep-planner #event-status { margin-top:9px; font-size:12px; }
   #sleep-planner .ep-row-result { display:block; color:var(--sp-muted); font-weight:500; margin:4px 0 0 16px; overflow-wrap:anywhere; }
+  #sleep-planner .ep-row-breakdown { display:block; margin:6px 0 0 16px; color:var(--sp-muted); font-size:11px; overflow-wrap:anywhere; }
   #sleep-planner .ep-xp-progress {
     display:block; width:min(24rem, calc(100% - 16px)); height:8px; margin:7px 0 0 16px;
     appearance:none; border:0; border-radius:999px; overflow:hidden;
@@ -195,6 +198,8 @@
   #sleep-planner .ep-stock fieldset, #sleep-planner [data-exchanges] fieldset { margin-top:8px; }
   #sleep-planner [data-typed-groups] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap:0 12px; }
   #sleep-planner .ep-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  #sleep-planner .ep-use-phase { display:block; margin:4px 0 2px; color:var(--sp-muted); font-size:11px; }
+  #sleep-planner .ep-stock-used { color:var(--sp-muted); font-size:11px; overflow-wrap:anywhere; }
   #sleep-planner .ep-family-stock { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   @container (max-width: 650px) {
     #sleep-planner .ep-fields, #sleep-planner .ep-family-stock { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -239,8 +244,8 @@
         <h2 id="event-result-title">配分合計</h2>
         <div class="ep-total-grid">
           <div><span>ブースト枠の残り</span><strong id="total-quota"></strong><small id="quota-usage"></small></div>
-          <div><span>消費アメ数合計</span><strong id="total-candy"></strong></div>
-          <div class="ep-shard-total"><span>必要なゆめのかけら合計</span><strong id="event-total-shards"></strong></div>
+          <div><span>消費アメ数（ブースト）</span><strong id="total-candy"></strong><small id="total-candy-breakdown"></small></div>
+          <div class="ep-shard-total"><span>ゆめのかけら（ブースト）</span><strong id="event-total-shards"></strong><small id="total-shards-breakdown"></small></div>
         </div>
         <p id="event-status" role="status" hidden></p>
       </section>
@@ -257,7 +262,7 @@
     </form>
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
-      <p>レベル上限に達すると、残りのアメは消費しません。タイプのアメを交換するときは、指定したタイプの姿を所持している必要があります。</p>
+      <p>ブースト分を先に使い、その後に非ブースト分を使います。レベル上限で余ったアメは未使用と表示します。タイプのアメを交換するときは、指定したタイプの姿を所持している必要があります。</p>
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wiki.pokesleep.com/ja/candy">アメの換算</a> · <a href="https://github.com/nitoyon/pokesleep-tool">種族・姿のデータ</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">アメブースト</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a></p>
     </details>
   </div>
@@ -273,6 +278,7 @@
       <strong data-heading>ポケモン</strong>
       <span class="ep-row-result" data-result></span>
       <progress class="ep-xp-progress" data-xp-progress aria-label="次のレベルまでのEXP進捗" value="0" hidden></progress>
+      <small class="ep-row-breakdown" data-breakdown hidden></small>
     </summary>
     <div class="ep-row-body">
     <div class="ep-fields">
@@ -288,9 +294,14 @@
           <label>系統のアメ名 <input data-field="family" type="text" maxlength="48" placeholder="例：ピカチュウ"></label>
           <label>対象のタイプ <select data-field="element"></select></label>
         </div>
-        <label class="ep-dedicated-candy"><span data-dedicated-label>そのポケモンのアメ</span>
-          <input data-field="dedicated" type="number" min="0" max="99999" inputmode="numeric" placeholder="0">
-        </label>
+        <div class="ep-dedicated-candy">
+          <label><span data-dedicated-label="boost"></span>
+            <input data-field="dedicated" type="number" min="0" max="99999" inputmode="numeric" placeholder="0">
+          </label>
+          <label><span data-dedicated-label="normal"></span>
+            <input data-field="dedicated" data-phase="normal" type="number" min="0" max="99999" inputmode="numeric" placeholder="0">
+          </label>
+        </div>
         <div data-exchanges></div>
       </section>
       <div class="ep-actions"><button type="button" data-remove>ポケモンを削除</button></div>
@@ -432,11 +443,12 @@ function makePlanner(data) {
     };
   }
 
-  function boostedReach({ type, nature, start, remaining, boostLimit, xpMultiplier, shardMultiplier }) {
+  function eventReach({ type, nature, start, remaining, boostLimit, normalLimit, xpMultiplier, shardMultiplier }) {
     const spend = makeSpender({ type, nature, goal: maxLevel, xpMultiplier, shardMultiplier });
-    const result = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
-    const xpToNext = result.level === maxLevel ? 0 : thresholds[type][result.level] - result.xp;
-    return { ...result, xpToNext };
+    const boosted = spend(startingXp(type, start, remaining), boostLimit, Infinity, true);
+    const normal = spend(boosted.xp, normalLimit, Infinity, false);
+    const xpToNext = normal.level === maxLevel ? 0 : thresholds[type][normal.level] - normal.xp;
+    return { boosted, normal, xpToNext };
   }
 
   function simulate({ type, nature, start, goal, remaining, boostLimit, xpMultiplier, shardMultiplier,
@@ -502,7 +514,7 @@ function makePlanner(data) {
     };
   }
 
-  return { maxLevel, nextXp, boostedReach, simulate };
+  return { maxLevel, nextXp, eventReach, simulate };
 }
 
 if (typeof module !== "undefined") module.exports = { makePlanner };
@@ -650,7 +662,8 @@ function attachSpeciesPicker(input, getNames) {
   const sizes = ["S", "M", "L"];
   const rates = { handy: [3, 20, 100], typed: [4, 25, 125] };
   const modifiers = { mini: { limit: 50, shards: 4 }, holiday: { limit: 500, shards: 5 } };
-  const names = { handy: "ばんのうアメ", typed: "タイプのアメ" };
+  const phaseLabels = { boost: "ブースト", normal: "非ブースト" };
+  const emptySizes = () => ["", "", ""];
   const controlIds = { "mode": "mode", "days": "days", "used-today": "usedToday", "shard-budget": "shardBudget", "plan-name": "name" };
   const createId = () => crypto.randomUUID?.() ?? String(Date.now()) + Math.random();
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -668,7 +681,7 @@ function attachSpeciesPicker(input, getNames) {
   }
   const freshRow = () => ({
     id: createId(), species: "", family: "", element: "", type: "0", nature: "0", start: "30",
-    remaining: "", dedicated: "", exchange: { handy: ["", "", ""] }, typedByType: {},
+    remaining: "", dedicated: "", exchange: { handy: emptySizes() }, typedByType: {},
   });
   const freshPlan = () => ({
     id: null, name: "", mode: "mini", days: "7", usedToday: "", shardBudget: "",
@@ -766,36 +779,65 @@ function attachSpeciesPicker(input, getNames) {
     const field = document.createElement("input");
     Object.assign(field, { type: "number", min: "0", max: "9999", inputMode: "numeric", value, placeholder: "—" });
     Object.assign(field.dataset, tags);
+    if (tags.stock) {
+      const used = document.createElement("small");
+      used.className = "ep-stock-used";
+      used.dataset.stockUsed = tags.stock;
+      wrapper.append(used);
+    }
     wrapper.append(field);
     return wrapper;
   }
 
-  function stockGroup(title, inputs) {
-    const group = document.createElement("fieldset");
-    const legend = document.createElement("legend");
-    legend.textContent = title;
+  function countGrid(inputs) {
     const fields = document.createElement("div");
     fields.className = "ep-counts";
     fields.append(...inputs);
-    group.append(legend, fields);
+    return fields;
+  }
+
+  function stockGroup(title, ...contents) {
+    const group = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = title;
+    group.append(legend, ...contents);
     return group;
+  }
+
+  function candyUseGroup(title, kind, boosted, normal, element) {
+    const phases = [["boost", boosted], ["normal", normal]];
+    return stockGroup(title, ...phases.flatMap(([phase, amounts]) => {
+      const heading = document.createElement("small");
+      heading.className = "ep-use-phase";
+      heading.textContent = phaseLabels[phase];
+      const grid = countGrid(sizes.map((size, index) => {
+        const label = size + "（×" + rates[kind][index] + "）";
+        const field = countField(label, amounts[index], { exchange: kind, phase, size: index });
+        if (element !== undefined) field.lastElementChild.dataset.element = element;
+        field.lastElementChild.setAttribute("aria-label", title + " " + phaseLabels[phase] + " " + label);
+        return field;
+      }));
+      return [heading, grid];
+    }));
   }
 
   function renderRow(row) {
     const node = byId("pokemon-template").content.firstElementChild.cloneNode(true);
     node.dataset.row = row.id;
     node.open = !row.collapsed;
+    row.normal ??= { dedicated: "", exchange: { handy: emptySizes() }, typedByType: {} };
     node.querySelector('[data-field="element"]').replaceChildren(option("指定なし", ""),
       ...elements.map((element) => option(element, element)));
-    for (const field of node.querySelectorAll("[data-field]")) field.value = row[field.dataset.field] ?? "";
+    for (const field of node.querySelectorAll("[data-field]")) {
+      const values = field.dataset.phase === "normal" ? row.normal : row;
+      field.value = values[field.dataset.field] ?? "";
+    }
     const speciesField = node.querySelector('[data-field="species"]');
     speciesField.id = "event-species-" + row.id;
     node.querySelector("[data-species-label]").htmlFor = speciesField.id;
     pickers.set(node, attachSpeciesPicker(speciesField, () => Object.keys(species)));
     const exchange = node.querySelector("[data-exchanges]");
-    const handy = stockGroup(names.handy, sizes.map((size, index) => countField(
-      size + "（×" + rates.handy[index] + "）", row.exchange.handy[index], { exchange: "handy", size: index },
-    )));
+    const handy = candyUseGroup("ばんのうアメ", "handy", row.exchange.handy, row.normal.exchange.handy);
     const typed = document.createElement("div");
     typed.dataset.typedGroups = "";
     exchange.append(handy, typed);
@@ -867,39 +909,43 @@ function attachSpeciesPicker(input, getNames) {
       }
     }
     const eligible = familyTypes(row);
-    for (const type of eligible) row.typedByType[type] ??= ["", "", ""];
+    for (const type of eligible) {
+      row.typedByType[type] ??= emptySizes();
+      row.normal.typedByType[type] ??= emptySizes();
+    }
     const family = familyName(row);
-    node.querySelector("[data-dedicated-label]").textContent = family ? family + "のアメ" : "そのポケモンのアメ";
+    for (const label of node.querySelectorAll("[data-dedicated-label]")) {
+      label.textContent = (family ? family + "のアメ" : "そのポケモンのアメ") +
+        "（" + phaseLabels[label.dataset.dedicatedLabel] + "）";
+    }
     if (row.dedicated === undefined) {
       const converted = exchangeUses(row, eligible).reduce((sum, { count, rate }) => sum + count * rate, 0);
       row.dedicated = String(Math.max(0, (Number(row.boost) || 0) - converted));
       delete row.boost;
       node.querySelector('[data-field="dedicated"]').value = row.dedicated;
     }
-    const retained = Object.keys(row.typedByType).filter((type) =>
-      !eligible.includes(type) && row.typedByType[type].some((quantity) => quantity !== ""));
-    const groups = [...eligible, ...retained].map((type) => [type, row.typedByType[type]]);
-    node.querySelector("[data-typed-groups]").replaceChildren(...groups.map(([type, amounts]) => stockGroup(
+    const enteredTypes = new Set([...Object.keys(row.typedByType), ...Object.keys(row.normal.typedByType)]);
+    const retained = [...enteredTypes].filter((type) => !eligible.includes(type) &&
+      [row.typedByType, row.normal.typedByType].some((amounts) => amounts[type]?.some((quantity) => quantity !== "")));
+    node.querySelector("[data-typed-groups]").replaceChildren(...[...eligible, ...retained].map((type) => candyUseGroup(
       type ? type + "タイプのアメ" + (eligible.includes(type) ? "" : "（対象外）") : "タイプ未指定のアメ",
-      sizes.map((size, index) => countField(size + "（×" + rates.typed[index] + "）", amounts[index],
-        { exchange: "typed", element: type, size: index })),
+      "typed", row.typedByType[type] ??= emptySizes(), row.normal.typedByType[type] ??= emptySizes(), type,
     )));
   }
 
   function renderStocks() {
-    const types = [...new Set(plan.rows.flatMap((row) =>
-      Object.keys(row.typedByType).filter((type) => familyTypes(row).includes(type))))];
+    const types = [...new Set(plan.rows.flatMap(familyTypes))];
     const families = [...new Set(plan.rows.map(familyName).filter(Boolean))];
     const signature = JSON.stringify([types, families]);
     if (signature === stockGroupsSignature) return;
     stockGroupsSignature = signature;
     const root = byId("shared-stock");
-    const handy = stockGroup("ばんのうアメ", sizes.map((size, index) =>
-      countField(size, plan.stock["handy:" + index] ?? "", { stock: "handy:" + index })));
-    const typed = types.map((type) => stockGroup(type + "タイプのアメ", sizes.map((size, index) => {
+    const handy = stockGroup("ばんのうアメ", countGrid(sizes.map((size, index) =>
+      countField(size, plan.stock["handy:" + index] ?? "", { stock: "handy:" + index }))));
+    const typed = types.map((type) => stockGroup(type + "タイプのアメ", countGrid(sizes.map((size, index) => {
       const key = "type:" + type + ":" + index;
       return countField(size, plan.stock[key] ?? "", { stock: key });
-    })));
+    }))));
     const dedicated = document.createElement("div");
     dedicated.className = "ep-family-stock";
     for (const family of families) {
@@ -912,8 +958,8 @@ function attachSpeciesPicker(input, getNames) {
   function calculate() {
     const warnings = [];
     let invalid = false;
-    let candy = 0;
-    let shards = 0;
+    const boosted = { candy: 0, shards: 0 };
+    const normal = { candy: 0, shards: 0 };
     const usage = new Map();
     const tally = (key, count) => usage.set(key, (usage.get(key) ?? 0) + count);
     const event = modifiers[plan.mode];
@@ -926,6 +972,7 @@ function attachSpeciesPicker(input, getNames) {
       const title = row.species.trim() || "ポケモン " + (index + 1);
       node.querySelector("[data-heading]").textContent = title;
       const output = node.querySelector("[data-result]");
+      const breakdown = node.querySelector("[data-breakdown]");
       const gauge = node.querySelector("[data-xp-progress]");
       const type = Number(row.type);
       const start = Number(row.start);
@@ -935,40 +982,56 @@ function attachSpeciesPicker(input, getNames) {
       remainingField.max = nextXp || 99999;
       if ([...node.querySelectorAll("input")].some((field) => !field.validity.valid)) {
         output.textContent = "レベル・EXP・アメ数を確認してください。";
+        breakdown.hidden = true;
         gauge.hidden = true;
         invalid = true;
         continue;
       }
       const eligible = familyTypes(row);
-      for (const [element, amounts] of Object.entries(row.typedByType)) {
-        if (!eligible.includes(element) && amounts.some((quantity) => Number(quantity))) {
+      const enteredTypes = new Set([...Object.keys(row.typedByType), ...Object.keys(row.normal.typedByType)]);
+      for (const element of enteredTypes) {
+        if (!eligible.includes(element) &&
+            [row.typedByType, row.normal.typedByType].some((types) => types[element]?.some(Number))) {
           warnings.push(title + "の" + (element ? element + "タイプは交換対象外" : "交換タイプを指定してください"));
         }
       }
-      const dedicated = Number(row.dedicated);
       const family = familyName(row);
-      if (family) tally("family:" + family, dedicated);
-      let requested = dedicated;
-      for (const { key, count, rate } of exchangeUses(row, eligible)) {
-        tally(key, count);
-        requested += count * rate;
-      }
-      const result = engine.boostedReach({
+      const [boostLimit, normalLimit] = [row, row.normal].map((values) => {
+        let requested = Number(values.dedicated);
+        if (family) tally("family:" + family, requested);
+        for (const { key, count, rate } of exchangeUses(values, eligible)) {
+          tally(key, count);
+          requested += count * rate;
+        }
+        return requested;
+      });
+      const result = engine.eventReach({
         type, nature: Number(row.nature), start,
         remaining: !row.remaining || remainingField.disabled ? null : Number(row.remaining),
-        boostLimit: requested, xpMultiplier: 2, shardMultiplier: event.shards,
+        boostLimit, normalLimit, xpMultiplier: 2, shardMultiplier: event.shards,
       });
-      candy += result.candy;
-      shards += result.shards;
+      boosted.candy += result.boosted.candy;
+      boosted.shards += result.boosted.shards;
+      normal.candy += result.normal.candy;
+      normal.shards += result.normal.shards;
+      const totalCandy = result.boosted.candy + result.normal.candy;
+      const totalShards = result.boosted.shards + result.normal.shards;
+      const unused = boostLimit + normalLimit - totalCandy;
       const progress = result.xpToNext ? "（次まで " + format(result.xpToNext) + " EXP）" : "（上限）";
-      const unused = requested > result.candy ? "（未使用 " + format(requested - result.candy) + " 個）" : "";
-      output.textContent = "到達 Lv." + result.level + progress +
-        " ／ アメ合計 " + format(requested) + " 個" + unused + " ／ かけら " + format(result.shards);
-      gauge.max = engine.nextXp(type, result.level) || 1;
+      output.textContent = "到達 Lv." + result.normal.level + progress +
+        " ／ ブースト アメ " + format(result.boosted.candy) + " 個・かけら " + format(result.boosted.shards);
+      breakdown.textContent = "（非ブースト アメ " + format(result.normal.candy) + " 個・かけら " + format(result.normal.shards) +
+        " ／ 合計 アメ " + format(totalCandy) + " 個・かけら " + format(totalShards) +
+        (unused ? " ／ 未使用 " + format(unused) + " 個" : "") + "）";
+      breakdown.hidden = false;
+      gauge.max = engine.nextXp(type, result.normal.level) || 1;
       gauge.value = gauge.max - result.xpToNext;
       gauge.setAttribute("aria-valuetext", result.xpToNext
         ? format(gauge.value) + " ／ " + format(gauge.max) + " EXP" : "レベル上限に到達");
       gauge.hidden = false;
+    }
+    for (const label of byId("shared-stock").querySelectorAll("[data-stock-used]")) {
+      label.textContent = "（使用 " + (invalid ? "—" : format(usage.get(label.dataset.stockUsed) ?? 0) + " 個") + "）";
     }
     for (const [key, count] of usage) {
       const inStock = plan.stock[key];
@@ -979,11 +1042,15 @@ function attachSpeciesPicker(input, getNames) {
       warnings.push(name + "が " + format(count - Number(inStock)) + " 個不足");
     }
     invalid ||= [...form.querySelectorAll("input")].some((field) => !field.validity.valid);
-    const remaining = quota - candy;
+    const remaining = quota - boosted.candy;
     write("total-quota", invalid ? "—" : remaining < 0 ? format(-remaining) + " 個超過" : format(remaining) + " 個");
-    write("quota-usage", invalid ? "" : format(candy) + " ／ " + format(quota) + " 個");
-    write("total-candy", invalid ? "—" : format(candy) + " 個");
-    write("event-total-shards", invalid ? "—" : format(shards));
+    write("quota-usage", invalid ? "" : format(boosted.candy) + " ／ " + format(quota) + " 個");
+    write("total-candy", invalid ? "—" : format(boosted.candy) + " 個");
+    write("total-candy-breakdown", invalid ? "" : "（非ブースト " + format(normal.candy) +
+      " 個 ／ 合計 " + format(boosted.candy + normal.candy) + " 個）");
+    write("event-total-shards", invalid ? "—" : format(boosted.shards));
+    const shards = boosted.shards + normal.shards;
+    write("total-shards-breakdown", invalid ? "" : "（非ブースト " + format(normal.shards) + " ／ 合計 " + format(shards) + "）");
     if (plan.shardBudget !== "" && shards > Number(plan.shardBudget)) {
       warnings.push("かけら予算を " + format(shards - Number(plan.shardBudget)) + " 超過");
     }
@@ -1029,12 +1096,13 @@ function attachSpeciesPicker(input, getNames) {
     const node = field.closest("[data-row]");
     if (node) {
       const row = plan.rows.find((entry) => entry.id === node.dataset.row);
+      const values = field.dataset.phase === "normal" ? row.normal : row;
       if (field.dataset.exchange === "typed") {
-        row.typedByType[field.dataset.element][field.dataset.size] = field.value;
+        values.typedByType[field.dataset.element][field.dataset.size] = field.value;
       } else if (field.dataset.exchange) {
-        row.exchange[field.dataset.exchange][field.dataset.size] = field.value;
+        values.exchange[field.dataset.exchange][field.dataset.size] = field.value;
       } else {
-        row[field.dataset.field] = field.value;
+        values[field.dataset.field] = field.value;
         if (field.dataset.field === "species") {
           const type = speciesKeys.get(pokemonSearchKey(field.value));
           if (type !== undefined) {
