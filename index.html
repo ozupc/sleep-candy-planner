@@ -136,8 +136,10 @@
   #sleep-planner .sp-crossing-ring { stroke: var(--sp-ink); stroke-width: 10; }
   #sleep-planner .sp-crossing-center { stroke: var(--sp-panel); stroke-width: 6; }
   #sleep-planner .sp-crossing-label { margin: 6px 0 9px; font-variant-numeric: tabular-nums; }
-  #sleep-planner .sp-chart { grid-template-columns: auto minmax(0, 1fr); }
-  #sleep-planner #axis-relative { text-align: right; color: var(--sp-muted); }
+  #sleep-planner .sp-chart .sp-axis { display: grid; grid-template-rows: minmax(0, 1fr); }
+  #sleep-planner .sp-axis-candy { text-align: right; }
+  #sleep-planner .sp-axis-tick { position: relative; grid-area: 1 / 1; align-self: start; top: var(--tick-top); transform: translateY(-50%); line-height: 1; white-space: nowrap; }
+  #sleep-planner .sp-axis-tick-anchor { font-weight: 750; }
   #sleep-planner [hidden] { display: none !important; }
   @container (max-width: 590px) {
     #sleep-planner .sp-layout { gap: 12px; }
@@ -216,11 +218,11 @@
             <button type="button" data-choice="candy" aria-pressed="false">アメ最少</button>
             <button type="button" data-choice="reachable" aria-pressed="false" hidden>手持ちでの到達</button>
           </div>
-          <div class="sp-chart-legend" aria-hidden="true"><span>消費アメ</span><span>ゆめのかけら</span></div>
+          <div class="sp-chart-legend" aria-hidden="true"><span>消費アメ（個）</span><span>ゆめのかけら（個）</span></div>
           <div class="sp-chart" role="img" id="chart">
-            <div class="sp-axis" id="axis-relative" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="sp-axis sp-axis-candy" id="axis-candy" aria-hidden="true"></div>
             <svg viewBox="0 0 400 105" preserveAspectRatio="none" aria-hidden="true">
-              <path class="sp-gridline" d="M0 5H400 M0 52.5H400 M0 100H400"></path>
+              <path class="sp-gridline" id="chart-grid"></path>
               <path class="sp-guide" id="chart-baseline"></path>
               <path class="sp-guide" id="chart-guide"></path>
               <polyline class="sp-series-candy" id="line-candy"></polyline>
@@ -230,6 +232,7 @@
               <line class="sp-crossing-ring" id="crossing-ring"></line>
               <line class="sp-crossing-center" id="crossing-center"></line>
             </svg>
+            <div class="sp-axis sp-axis-shards" id="axis-shards" aria-hidden="true"></div>
           </div>
           <p class="sp-note sp-crossing-label" id="crossing-label"></p>
           <div class="sp-range">
@@ -242,7 +245,7 @@
     </div>
     <details class="sp-sources">
       <summary>計算条件と出典</summary>
-      <p>指定した個数をブーストで使ってから通常強化します。グラフは均衡点で使うアメとかけらをそれぞれ100%とし、他の配分の消費を割合で表示します。予算内で目標に届く場合は、その範囲から均衡点を選びます。</p>
+      <p>指定した個数をブーストで使ってから通常強化します。左軸はアメの個数、右軸はかけらの個数です。均衡点での消費数が左右で同じ高さになるように目盛りを調整します。予算内で目標に届く場合は、その範囲から均衡点を選びます。</p>
       <p><a href="https://wikiwiki.jp/poke_sleep/育成/レベル">レベル別のEXP・かけら</a> · <a href="https://wikiwiki.jp/poke_sleep/育成/経験値タイプ">経験値タイプ</a> · <a href="https://wikiwiki.jp/poke_sleep/ポケモンの一覧">種族一覧</a> · <a href="https://www.pokemonsleep.net/news/343734363633303739343630373332393334/">ホリデー2026</a> · <a href="https://www.pokemonsleep.net/news/343537333139333632323032363937373335/">ミニアメブースト</a> · <a href="https://pks.raenonx.cc/ja/xp/usage">RaenonX</a></p>
     </details>
     <noscript>計算にはJavaScriptを有効にしてください。</noscript>
@@ -274,11 +277,15 @@ function makePlanner(data) {
     return plans.reduce((choice, plan) => !choice || compareKeys(plan, choice, keys) < 0 ? plan : choice, null);
   }
 
+  function axisStep(range) {
+    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, range) / 3)));
+    return ([1, 2, 5, 10].find((n) => n * power >= range / 4) ?? 10) * power;
+  }
+
   function chartAxis(values) {
     const minimum = Math.min(...values);
     const maximum = Math.max(...values);
-    const power = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1, maximum - minimum) / 3)));
-    const step = ([1, 2, 5, 10].find((n) => n * power >= (maximum - minimum) / 4) ?? 10) * power;
+    const step = axisStep(maximum - minimum);
     const low = Math.floor(minimum / step) * step;
     let high = Math.max(Math.ceil(maximum / step) * step, low + 2 * step);
     if (Math.round((high - low) / step) % 2 === 1) high += step;
@@ -309,9 +316,21 @@ function makePlanner(data) {
     if (plans.length === 1) return null;
     const percent = (key, value) => 100 * (value / balance[key]);
     const axis = chartAxis(plans.flatMap((plan) => [percent("candy", plan.candy), percent("shards", plan.shards)]));
+    const y = (key, value) => axis.y(percent(key, value));
+    const balanceY = axis.y(100);
+    function ticks(key) {
+      const low = axis.low * balance[key] / 100;
+      const high = axis.high * balance[key] / 100;
+      const step = axisStep(high - low);
+      const labels = [{ value: balance[key], y: balanceY, anchor: true }];
+      for (let value = Math.ceil(low / step) * step; value <= high; value += step) {
+        const height = y(key, value);
+        if (Math.abs(height - balanceY) >= 14) labels.push({ value, y: height, anchor: false });
+      }
+      return labels.sort((a, b) => a.y - b.y);
+    }
     return {
-      low: axis.low, high: axis.high, balanceY: axis.y(100),
-      y: (key, value) => axis.y(percent(key, value)),
+      balanceY, y, ticks: { candy: ticks("candy"), shards: ticks("shards") },
     };
   }
 
@@ -534,21 +553,29 @@ if (typeof module !== "undefined") module.exports = { makePlanner };
     allocation.max = max;
     write("allocation-max", format(max) + " 個");
     const { chart } = result;
-    [...byId("axis-relative").children].forEach((tick, index) => {
-      tick.textContent = format(chart.high - index * (chart.high - chart.low) / 2) + "%";
-    });
     for (const key of ["candy", "shards"]) {
+      const ticks = chart.ticks[key].map((tick) => {
+        const label = document.createElement("span");
+        label.className = tick.anchor ? "sp-axis-tick sp-axis-tick-anchor" : "sp-axis-tick";
+        label.textContent = format(tick.value);
+        label.style.setProperty("--tick-top", (tick.y / 105 * 100) + "%");
+        return label;
+      });
+      byId("axis-" + key).replaceChildren(...ticks);
       const points = result.plans.map((plan, index) => x(index) + "," + chart.y(key, plan[key])).join(" ");
       byId("line-" + key).setAttribute("points", points);
     }
     const { balance } = result.choices;
+    const grid = chart.ticks.candy.filter((tick) => !tick.anchor).map((tick) => "M0 " + tick.y + "H400");
+    byId("chart-grid").setAttribute("d", grid.join(" "));
     byId("chart-baseline").setAttribute("d", "M0 " + chart.balanceY + "H400");
     for (const id of ["crossing-ring", "crossing-center"]) {
       positionDot(id, x(balance.boosted), chart.balanceY);
     }
-    const comparisonText = "均衡点（ブースト " + format(balance.boosted) + "個）での消費を100%として表示";
+    const comparisonText = "均衡点　ブースト " + format(balance.boosted) + " 個";
     write("crossing-label", comparisonText);
-    byId("chart").setAttribute("aria-label", comparisonText + "。ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
+    byId("chart").setAttribute("aria-label", comparisonText + "、消費アメ " + format(balance.candy) +
+      "個、ゆめのかけら " + format(balance.shards) + "。ブースト0〜" + format(max) + "個の消費比較。アメ最少 " +
       format(result.fewestCandy.candy) + "個、かけら最少 " + format(result.fewestShards.shards) + "。");
   }
 
