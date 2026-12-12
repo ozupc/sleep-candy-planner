@@ -177,7 +177,7 @@
   #sleep-planner .ep-dialog button { min-height:36px; border:1px solid var(--sp-line); border-radius:7px; padding:4px 10px; color:var(--sp-green); background:var(--sp-highlight); font:inherit; cursor:pointer; }
   #sleep-planner .ep-save-fields button { min-height:40px; }
   #sleep-planner .ep-totals { padding:16px 18px; }
-  #sleep-planner .ep-total-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; }
+  #sleep-planner .ep-total-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; overflow-wrap:anywhere; }
   #sleep-planner .ep-total-grid span { display:block; font-size:12px; color:#e1f0e2; }
   #sleep-planner .ep-total-grid strong { display:block; font-size:clamp(17px,4.5cqw,31px); color:var(--sp-gold); font-variant-numeric:tabular-nums; }
   #sleep-planner #event-status { margin-top:9px; font-size:12px; }
@@ -201,6 +201,13 @@
     #sleep-planner .ep-totals { padding:13px; }
     #sleep-planner .ep-total-grid { gap:6px; }
     #sleep-planner .ep-total-grid strong { font-size:clamp(14px,4.8cqw,26px); }
+  }
+  @container (max-width: 460px) {
+    #sleep-planner .ep-total-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    #sleep-planner .ep-shard-total {
+      grid-column:1 / -1; padding-top:8px; border-top:1px solid rgb(255 255 255 / .25);
+    }
+    #sleep-planner .ep-shard-total strong { font-size:clamp(22px,6cqw,27px); }
   }
 </style>
 </head>
@@ -233,7 +240,7 @@
         <div class="ep-total-grid">
           <div><span>ブースト枠の残り</span><strong id="total-quota"></strong><small id="quota-usage"></small></div>
           <div><span>消費アメ数合計</span><strong id="total-candy"></strong></div>
-          <div><span>必要なゆめのかけら合計</span><strong id="total-shards"></strong></div>
+          <div class="ep-shard-total"><span>必要なゆめのかけら合計</span><strong id="event-total-shards"></strong></div>
         </div>
         <p id="event-status" role="status" hidden></p>
       </section>
@@ -972,7 +979,7 @@ function attachSpeciesPicker(input, getNames) {
     write("total-quota", invalid ? "—" : remaining < 0 ? format(-remaining) + " 個超過" : format(remaining) + " 個");
     write("quota-usage", invalid ? "" : format(candy) + " ／ " + format(quota) + " 個");
     write("total-candy", invalid ? "—" : format(candy) + " 個");
-    write("total-shards", invalid ? "—" : format(shards));
+    write("event-total-shards", invalid ? "—" : format(shards));
     if (plan.shardBudget !== "" && shards > Number(plan.shardBudget)) {
       warnings.push("かけら予算を " + format(shards - Number(plan.shardBudget)) + " 超過");
     }
