@@ -241,6 +241,11 @@
           <label>保存したプラン <select id="saved-plans"></select></label>
           <div class="ep-actions"><button type="button" id="open-plan">開く</button><button type="button" id="delete-plan">削除</button><button type="button" id="new-plan">新規</button></div>
         </div>
+        <div class="ep-actions">
+          <button type="button" id="export-backup">バックアップを書き出す</button>
+          <button type="button" id="import-backup">バックアップから復元</button>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        </div>
         <p id="save-status" class="sp-note" role="status" hidden></p>
       </section>
       <section class="sp-result ep-totals" aria-labelledby="event-result-title">
@@ -661,6 +666,7 @@ function attachSpeciesPicker(input, getNames) {
   const engine = makePlanner(data);
   const format = new Intl.NumberFormat("ja-JP").format;
   const storageKey = "sleep-candy-planner:event-plans:v1";
+  const backupFormat = "sleep-candy-planner:event-backup";
   const elements = "ノーマル ほのお みず でんき くさ こおり かくとう どく じめん ひこう エスパー むし いわ ゴースト ドラゴン あく はがね フェアリー".split(" ");
   const sizes = ["S", "M", "L"];
   const rates = { handy: [3, 20, 100], typed: [4, 25, 125] };
@@ -1185,6 +1191,127 @@ function attachSpeciesPicker(input, getNames) {
     updateSavedList();
     status(persist() ? "「" + name + "」を保存しました。" : "このブラウザに保存できません。");
   }
+
+  function readBackup(text) {
+    const backup = JSON.parse(text.replace(/^\uFEFF/, ""));
+    const isObject = (value) => value != null && typeof value === "object" && !Array.isArray(value);
+    const strings = (object, keys) => keys.every((key) => typeof object[key] === "string");
+    const counts = (value) => Array.isArray(value) && value.length === sizes.length &&
+      value.every((amount) => typeof amount === "string");
+    const typed = (value) => isObject(value) && Object.entries(value).every(
+      ([type, amounts]) => (type === "" || elements.includes(type)) && counts(amounts));
+    const validId = (id) => typeof id === "string" && /^[\w.-]{1,100}$/.test(id);
+    const uniqueIds = (items) => new Set(items.map((item) => item.id)).size === items.length;
+    const validRow = (row) => isObject(row) && validId(row.id) &&
+      strings(row, ["species", "family", "element", "type", "nature", "start", "remaining"]) &&
+      (row.element === "" || elements.includes(row.element)) &&
+      ["0", "1", "2", "3"].includes(row.type) && ["0", "1", "2"].includes(row.nature) &&
+      (row.collapsed === undefined || typeof row.collapsed === "boolean") &&
+      (typeof row.dedicated === "string" || (row.dedicated === undefined && typeof row.boost === "string")) &&
+      isObject(row.exchange) && counts(row.exchange.handy) &&
+      (row.exchange.typed === undefined || counts(row.exchange.typed)) &&
+      (row.typedByType === undefined || typed(row.typedByType)) &&
+      (row.exchangeForm === undefined || typeof row.exchangeForm === "string") &&
+      (row.normal === undefined || (isObject(row.normal) && typeof row.normal.dedicated === "string" &&
+        (row.normal.typedByType === undefined || typed(row.normal.typedByType)) &&
+        (row.normal.exchange === undefined || (isObject(row.normal.exchange) && counts(row.normal.exchange.handy)))));
+    const validPlan = (value, draft) => isObject(value) && (validId(value.id) || (draft && value.id === null)) &&
+      strings(value, ["name", "mode", "days", "usedToday", "shardBudget"]) && value.name.length <= 80 &&
+      (draft || value.name.trim().length > 0) && Object.hasOwn(modifiers, value.mode) &&
+      Array.isArray(value.rows) && value.rows.every(validRow) && uniqueIds(value.rows) && isObject(value.stock) &&
+      Object.entries(value.stock).every(([key, quantity]) => typeof quantity === "string" &&
+        (/^handy:[012]$/.test(key) || /^family:.+$/s.test(key) ||
+          elements.some((type) => sizes.some((_, index) => key === "type:" + type + ":" + index))));
+    if (backup?.format !== backupFormat || backup.version !== 1 ||
+        !Array.isArray(backup.plans) || !backup.plans.every((entry) => validPlan(entry, false)) ||
+        !uniqueIds(backup.plans) || !validPlan(backup.draft, true)) {
+      throw new Error("Invalid backup");
+    }
+    return backup;
+  }
+
+  function restoreBackup(backup) {
+    const plans = [...storage.plans];
+    const ids = new Map(plans.map((entry) => [entry.id, entry]));
+    const names = new Map(plans.map((entry) => [entry.name, entry]));
+    const restoredIds = new Map();
+    for (const incoming of backup.plans) {
+      const original = ids.get(incoming.id);
+      let restored = incoming;
+      if (JSON.stringify(original) === JSON.stringify(incoming)) {
+        restoredIds.set(incoming.id, original);
+        continue;
+      }
+      let name = incoming.name;
+      for (let index = 1; names.has(name); index++) {
+        const sameName = names.get(name);
+        if (JSON.stringify({ ...incoming, id: sameName.id, name }) === JSON.stringify(sameName)) {
+          restored = sameName;
+          break;
+        }
+        const suffix = "（復元" + (index === 1 ? "" : " " + index) + "）";
+        name = incoming.name.slice(0, 80 - suffix.length) + suffix;
+      }
+      if (restored === incoming) {
+        restored = { ...incoming, name, id: original ? createId() : incoming.id };
+        plans.push(restored);
+        ids.set(restored.id, restored);
+        names.set(name, restored);
+      }
+      restoredIds.set(incoming.id, restored);
+    }
+    const draft = backup.draft;
+    const linkedPlan = restoredIds.get(draft.id);
+    if (linkedPlan) {
+      if (backup.plans.find((entry) => entry.id === draft.id).name === draft.name) draft.name = linkedPlan.name;
+      draft.id = linkedPlan.id;
+    } else {
+      draft.id = null;
+    }
+    const restored = { draft, plans };
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(restored));
+    } catch {
+      status("ブラウザに保存できなかったため、復元を中止しました。");
+      return;
+    }
+    const added = plans.length - storage.plans.length;
+    storage = restored;
+    plan = draft;
+    renderPlan();
+    status("編集中の配分を復元しました。保存済みプラン " + format(added) + " 件を追加しました。");
+  }
+
+  byId("export-backup").addEventListener("click", () => {
+    saveCardStates();
+    const backup = { format: backupFormat, version: 1, draft: plan, plans: storage.plans };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sleep-candy-planner-" + new Intl.DateTimeFormat("sv-SE").format(new Date()) + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status("バックアップファイルのダウンロードを開始しました。");
+  });
+  const backupFile = byId("backup-file");
+  byId("import-backup").addEventListener("click", () => backupFile.click());
+  backupFile.addEventListener("change", async () => {
+    const file = backupFile.files[0];
+    backupFile.value = "";
+    if (!file) return;
+    let backup;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("Backup too large");
+      backup = readBackup(await file.text());
+    } catch {
+      status("復元できませんでした。このツールで書き出したバックアップファイルを選んでください。");
+      return;
+    }
+    confirmPlanAction("バックアップから復元",
+      "保存済みプランを追加し、編集中の配分とその在庫をバックアップの内容に切り替えます。",
+      "復元する", () => restoreBackup(backup));
+  });
+
   byId("save-plan").addEventListener("click", () => {
     const name = byId("plan-name").value.trim();
     if (!name) {
